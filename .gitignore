@@ -1,0 +1,29 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+
+# --- Environnement virtuel (uv) ---
+.venv/
+
+# --- Variables d'environnement / secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Outils Python ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# --- macOS ---
+.DS_Store
+
+# --- Éditeurs ---
+.vscode/
+.idea/

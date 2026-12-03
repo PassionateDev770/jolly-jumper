@@ -1,0 +1,16 @@
+[project]
+name = "racing"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "PassionateDev770", email = "alimatousadiyadiaho@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]>=0.165.0",
+]
+
+
+[tool.uv]
+package = false
