@@ -1,14 +1,47 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.database import Base, engine
 from app.routers import horses
-app = FastAPI(title="Racing Service")
+from app.schemas import ApiError, ApiResponse
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(engine)
+    yield
+
+
+app = FastAPI(title="Racing Service", lifespan=lifespan)
 app.include_router(horses.router)
 
 
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    body = ApiError(error=str(exc.detail))
+    return JSONResponse(status_code=exc.status_code, content=body.model_dump())
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    messages = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
+    body = ApiError(error="; ".join(messages))
+    return JSONResponse(status_code=422, content=body.model_dump())
+
 
 @app.get("/")
-def home() -> dict:
-    return {"message": "Welcome to Racing Service API"}
+def home() -> ApiResponse[None]:
+    return ApiResponse(message="Welcome to Racing Service API")
+
 
 @app.get("/health")
-def health() -> dict:
-    return {"message": "Racing Service API is healthy"}
+def health() -> ApiResponse[None]:
+    return ApiResponse(message="Racing Service API is healthy")

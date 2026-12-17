@@ -1,0 +1,53 @@
+name: jolly_jumper
+
+services:
+  racing-db:
+    image: postgres:17
+    networks:
+      - jolly_jumper
+    env_file: racing-db/.env
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - racing_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  racing:
+    build: ./racing
+    env_file: racing/.env
+    command: ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    depends_on:
+      racing-db:
+        condition: service_healthy
+    networks:
+      - jolly_jumper
+    develop:
+      watch:
+        - action: sync
+          path: ./racing/app
+          target: /code/app
+        - action: rebuild
+          path: ./racing/uv.lock
+
+  adminer:
+    image: adminer
+    env_file: adminer/.env
+    ports:
+      - "8080:8080"
+    depends_on:
+      racing-db:
+        condition: service_healthy
+    networks:
+      - jolly_jumper
+
+volumes:
+  racing_data:
+
+networks:
+  jolly_jumper:
+    driver: bridge

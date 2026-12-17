@@ -1,0 +1,34 @@
+info:
+  name: "Replace horse by id"
+  type: http
+  seq: 5
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/horses/{{horseId}}"
+  body:
+    type: json
+    data: "{\"name\": \"Golden Star\", \"age\": 7}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Golden Star"
+    - expression: res.body.data.age
+      operator: eq
+      value: "7"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

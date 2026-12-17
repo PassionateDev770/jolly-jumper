@@ -1,0 +1,40 @@
+info:
+  name: "Create horse"
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/horses"
+  body:
+    type: json
+    data: "{\"name\": \"Silver Star\", \"age\": 5}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("horseId", res.body.data.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Silver Star"
+    - expression: res.body.data.age
+      operator: eq
+      value: "5"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
