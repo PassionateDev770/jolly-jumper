@@ -23,6 +23,14 @@ class HorseRead(BaseModel):
     age: int
 
 
+class RacecourseRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    city: str
+
+
 class ApiResponse[T](BaseModel):
     success: bool = True
     data: T | None = None
