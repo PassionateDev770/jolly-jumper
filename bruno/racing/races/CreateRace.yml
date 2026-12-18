@@ -1,0 +1,46 @@
+info:
+  name: "Create race"
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races"
+  body:
+    type: json
+    data: "{\"name\": \"Grand Prix de Nancy\", \"racecourse_id\": 1, \"scheduled_at\": \"2027-03-14T15:00:00+01:00\"}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("raceId", res.body.data.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Grand Prix de Nancy"
+    - expression: res.body.data.racecourse_id
+      operator: eq
+      value: "1"
+    - expression: res.body.data.scheduled_at
+      operator: eq
+      value: "2027-03-14T14:00:00Z"
+    - expression: res.body.data.status
+      operator: eq
+      value: "SCHEDULED"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

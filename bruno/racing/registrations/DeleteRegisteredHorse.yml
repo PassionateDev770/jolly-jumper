@@ -1,0 +1,28 @@
+info:
+  name: "Delete registered horse (409)"
+  type: http
+  seq: 11
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/horses/{{regHorseId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Horse {{regHorseId}} is registered in at least one race"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

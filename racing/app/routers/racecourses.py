@@ -3,8 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_session
-from app.models import Racecourse
-from app.schemas import ApiResponse, RacecourseRead
+from app.models import Race, Racecourse
+from app.schemas import ApiResponse, RacecourseRead, RaceRead
 
 router = APIRouter(prefix="/racecourses", tags=["racecourses"])
 
@@ -33,4 +33,23 @@ def get_racecourse(
     found_racecourse = RacecourseRead.model_validate(racecourse)
     return ApiResponse(
         data=found_racecourse, message=f"Racecourse #{racecourse_id} retrieved"
+    )
+
+
+@router.get("/{racecourse_id}/races")
+def list_racecourse_races(
+    racecourse_id: int, session: Session = Depends(get_session)
+) -> ApiResponse[list[RaceRead]]:
+    if session.get(Racecourse, racecourse_id) is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"Racecourse {racecourse_id} not found"
+        )
+    query = (
+        select(Race)
+        .where(Race.racecourse_id == racecourse_id)
+        .order_by(Race.scheduled_at, Race.id)
+    )
+    races = [RaceRead.model_validate(race) for race in session.scalars(query).all()]
+    return ApiResponse(
+        data=races, message=f"Races of racecourse #{racecourse_id} retrieved"
     )

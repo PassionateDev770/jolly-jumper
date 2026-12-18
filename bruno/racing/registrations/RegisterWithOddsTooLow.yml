@@ -1,0 +1,28 @@
+info:
+  name: "Register with odds 1 (422)"
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{raceId}}/registrations"
+  body:
+    type: json
+    data: "{\"horse_id\": {{regHorseId}}, \"odds\": 1}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "422"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

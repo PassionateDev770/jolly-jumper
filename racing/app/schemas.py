@@ -1,6 +1,7 @@
+from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from typing_extensions import TypedDict
 
 
@@ -29,6 +30,37 @@ class RacecourseRead(BaseModel):
     id: int
     name: str
     city: str
+
+
+class RaceCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    racecourse_id: int
+    scheduled_at: AwareDatetime
+
+
+class RaceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    racecourse_id: int
+    scheduled_at: AwareDatetime
+    status: str
+
+
+class RegistrationCreate(BaseModel):
+    horse_id: int
+    odds: Decimal = Field(gt=1, le=100, max_digits=5, decimal_places=2)
+
+
+class RegistrationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    race_id: int
+    horse_id: int
+    horse_name: str
+    odds: Decimal
 
 
 class ApiResponse[T](BaseModel):

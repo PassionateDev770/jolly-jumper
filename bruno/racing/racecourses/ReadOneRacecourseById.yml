@@ -1,0 +1,31 @@
+info:
+  name: "Read one racecourse by id"
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/racecourses/1"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Hippodrome du Grand Pré"
+    - expression: res.body.data.city
+      operator: eq
+      value: "Nancy"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

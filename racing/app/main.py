@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.database import Base, engine
-from app.routers import horses, racecourses
+from app.routers import horses, racecourses, races
 from app.schemas import ApiError, ApiResponse
 
 
@@ -19,6 +19,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Racing Service", lifespan=lifespan)
 app.include_router(horses.router)
 app.include_router(racecourses.router)
+app.include_router(races.router)
 
 
 @app.exception_handler(StarletteHTTPException)
