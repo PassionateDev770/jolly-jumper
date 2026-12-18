@@ -21,7 +21,7 @@ runtime:
       value: "true"
     - expression: res.body.data.odds
       operator: eq
-      value: "3.50"
+      value: "\"3.50\""
 
 settings:
   encodeUrl: true

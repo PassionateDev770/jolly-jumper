@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_session
 from app.models import Horse, Race, Racecourse, RaceRegistration
+from app.routers.horses import commit_or_409
 from app.schemas import (
     ApiResponse,
     RaceCreate,
@@ -30,12 +30,15 @@ def ensure_racecourse_exists(session: Session, racecourse_id: int) -> None:
         )
 
 
-def commit_or_409(session: Session) -> None:
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "Data constraint violated")
+def to_registration_read(registration: RaceRegistration) -> RegistrationRead:
+    # horse_name n'est pas une colonne : on le lit à travers la relation
+    return RegistrationRead(
+        id=registration.id,
+        race_id=registration.race_id,
+        horse_id=registration.horse_id,
+        horse_name=registration.horse.name,
+        odds=registration.odds,
+    )
 
 
 @router.get("")
@@ -85,7 +88,7 @@ def register_horse(
     session.add(registration)
     commit_or_409(session)  # contrainte d'unicité (race_id, horse_id) -> 409
     session.refresh(registration)
-    created_registration = RegistrationRead.model_validate(registration)
+    created_registration = to_registration_read(registration)
     return ApiResponse(
         data=created_registration,
         message=f"Horse #{payload.horse_id} registered for race #{race_id}",
@@ -104,7 +107,7 @@ def list_registrations(
         .order_by(RaceRegistration.id)
     )
     registrations = [
-        RegistrationRead.model_validate(registration)
+        to_registration_read(registration)
         for registration in session.scalars(query).all()
     ]
     return ApiResponse(

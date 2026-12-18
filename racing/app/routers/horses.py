@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_session
-from app.models import Horse, RaceRegistration
+from app.models import Horse
 from app.schemas import ApiResponse, HorseCreate, HorseRead, HorseUpdate
 
 router = APIRouter(prefix="/horses", tags=["horses"])
@@ -90,14 +90,6 @@ def delete_horse(
     horse_id: int, session: Session = Depends(get_session)
 ) -> ApiResponse[None]:
     horse = get_or_404(session, horse_id)
-    registered = session.scalars(
-        select(RaceRegistration.id).where(RaceRegistration.horse_id == horse_id)
-    ).first()
-    if registered is not None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            f"Horse {horse_id} is registered in at least one race",
-        )
     session.delete(horse)
     commit_or_409(session)
     return ApiResponse(message=f"Horse #{horse_id} deleted")

@@ -55,7 +55,3 @@ class RaceRegistration(Base):
 
     # Cheval inscrit, chargé par SQLAlchemy à partir de horse_id
     horse: Mapped[Horse] = relationship()
-
-    @property
-    def horse_name(self) -> str:
-        return self.horse.name

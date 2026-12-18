@@ -18,7 +18,7 @@ runtime:
       value: "false"
     - expression: res.body.error
       operator: eq
-      value: "Horse {{regHorseId}} is registered in at least one race"
+      value: "Data constraint violated"
 
 settings:
   encodeUrl: true
