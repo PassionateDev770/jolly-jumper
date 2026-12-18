@@ -1,27 +1,24 @@
 info:
-  name: "Register unknown horse (404)"
+  name: "Register with odds 1 (422)"
   type: http
-  seq: 4
+  seq: 11
 
 http:
   method: POST
   url: "{{baseUrl}}/races/{{raceId}}/registrations"
   body:
     type: json
-    data: "{\"horse_id\": 999999, \"odds\": 4}"
+    data: "{\"horse_id\": {{secondHorseId}}, \"odds\": 1}"
   auth: inherit
 
 runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "404"
+      value: "422"
     - expression: res.body.success
       operator: eq
       value: "false"
-    - expression: res.body.error
-      operator: eq
-      value: "Horse 999999 not found"
 
 settings:
   encodeUrl: true

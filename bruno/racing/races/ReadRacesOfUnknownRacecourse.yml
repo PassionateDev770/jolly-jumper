@@ -1,11 +1,11 @@
 info:
-  name: "Read races of unknown racecourse (404)"
+  name: "Read races of racecourse 0 (404)"
   type: http
-  seq: 9
+  seq: 20
 
 http:
   method: GET
-  url: "{{baseUrl}}/racecourses/999999/races"
+  url: "{{baseUrl}}/racecourses/0/races"
   auth: inherit
 
 runtime:
@@ -18,7 +18,7 @@ runtime:
       value: "false"
     - expression: res.body.error
       operator: eq
-      value: "Racecourse 999999 not found"
+      value: "Racecourse 0 not found"
 
 settings:
   encodeUrl: true

@@ -1,14 +1,14 @@
 info:
-  name: "Create horse for registration"
+  name: "Create second horse"
   type: http
-  seq: 1
+  seq: 3
 
 http:
   method: POST
   url: "{{baseUrl}}/horses"
   body:
     type: json
-    data: "{\"name\": \"Thunder\", \"age\": 4}"
+    data: "{\"name\": \"Rantanplan\", \"age\": 3}"
   auth: inherit
 
 runtime:
@@ -16,7 +16,7 @@ runtime:
     - type: after-response
       code: |-
         if (res.status === 201) {
-          bru.setVar("regHorseId", res.body.data.id);
+          bru.setVar("secondHorseId", res.body.data.id);
         }
   assertions:
     - expression: res.status
@@ -25,6 +25,9 @@ runtime:
     - expression: res.body.success
       operator: eq
       value: "true"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Rantanplan"
 
 settings:
   encodeUrl: true

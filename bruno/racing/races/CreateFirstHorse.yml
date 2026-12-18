@@ -1,0 +1,37 @@
+info:
+  name: "Create first horse"
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/horses"
+  body:
+    type: json
+    data: "{\"name\": \"Lucky Luke\", \"age\": 6}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("firstHorseId", res.body.data.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Lucky Luke"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

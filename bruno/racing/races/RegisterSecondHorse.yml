@@ -1,5 +1,5 @@
 info:
-  name: "Register with 3 decimals (422)"
+  name: "Register second horse (odds 100)"
   type: http
   seq: 8
 
@@ -8,17 +8,23 @@ http:
   url: "{{baseUrl}}/races/{{raceId}}/registrations"
   body:
     type: json
-    data: "{\"horse_id\": {{regHorseId}}, \"odds\": 2.345}"
+    data: "{\"horse_id\": {{secondHorseId}}, \"odds\": \"100\"}"
   auth: inherit
 
 runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "422"
+      value: "201"
     - expression: res.body.success
       operator: eq
-      value: "false"
+      value: "true"
+    - expression: res.body.data.odds
+      operator: eq
+      value: "\"100.00\""
+    - expression: res.body.data.horse_name
+      operator: eq
+      value: "Rantanplan"
 
 settings:
   encodeUrl: true

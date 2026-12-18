@@ -1,14 +1,14 @@
 info:
   name: "Create race without timezone (422)"
   type: http
-  seq: 7
+  seq: 5
 
 http:
   method: POST
   url: "{{baseUrl}}/races"
   body:
     type: json
-    data: "{\"name\": \"Grand Prix de Nancy\", \"racecourse_id\": 1, \"scheduled_at\": \"2027-03-14T15:00:00\"}"
+    data: "{\"name\": \"Grand Prix de Nancy\", \"racecourse_id\": {{racecourseId}}, \"scheduled_at\": \"2027-03-14T15:00:00\"}"
   auth: inherit
 
 runtime:

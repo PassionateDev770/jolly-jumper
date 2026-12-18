@@ -1,5 +1,5 @@
 info:
-  name: "Create race with unknown racecourse (404)"
+  name: "Create race in racecourse 0 (404)"
   type: http
   seq: 6
 
@@ -8,7 +8,7 @@ http:
   url: "{{baseUrl}}/races"
   body:
     type: json
-    data: "{\"name\": \"Grand Prix de Nancy\", \"racecourse_id\": 999999, \"scheduled_at\": \"2027-03-14T15:00:00+01:00\"}"
+    data: "{\"name\": \"Grand Prix de Nancy\", \"racecourse_id\": 0, \"scheduled_at\": \"2027-03-14T15:00:00+01:00\"}"
   auth: inherit
 
 runtime:
@@ -21,7 +21,7 @@ runtime:
       value: "false"
     - expression: res.body.error
       operator: eq
-      value: "Racecourse 999999 not found"
+      value: "Racecourse 0 not found"
 
 settings:
   encodeUrl: true

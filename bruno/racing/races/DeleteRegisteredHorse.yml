@@ -1,11 +1,11 @@
 info:
-  name: "Delete registered horse (409)"
+  name: "Delete registered first horse (409)"
   type: http
-  seq: 11
+  seq: 14
 
 http:
   method: DELETE
-  url: "{{baseUrl}}/horses/{{regHorseId}}"
+  url: "{{baseUrl}}/horses/{{firstHorseId}}"
   auth: inherit
 
 runtime:

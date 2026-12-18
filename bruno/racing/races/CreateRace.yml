@@ -1,14 +1,14 @@
 info:
   name: "Create race"
   type: http
-  seq: 1
+  seq: 4
 
 http:
   method: POST
   url: "{{baseUrl}}/races"
   body:
     type: json
-    data: "{\"name\": \"Grand Prix de Nancy\", \"racecourse_id\": 1, \"scheduled_at\": \"2027-03-14T15:00:00+01:00\"}"
+    data: "{\"name\": \"Grand Prix de Nancy\", \"racecourse_id\": {{racecourseId}}, \"scheduled_at\": \"2027-03-14T15:00:00+01:00\", \"status\": \"FINISHED\"}"
   auth: inherit
 
 runtime:
@@ -30,7 +30,7 @@ runtime:
       value: "Grand Prix de Nancy"
     - expression: res.body.data.racecourse_id
       operator: eq
-      value: "1"
+      value: "{{racecourseId}}"
     - expression: res.body.data.scheduled_at
       operator: eq
       value: "2027-03-14T14:00:00Z"

@@ -1,0 +1,31 @@
+info:
+  name: "Register first horse twice (409)"
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{raceId}}/registrations"
+  body:
+    type: json
+    data: "{\"horse_id\": {{firstHorseId}}, \"odds\": \"3\"}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Data constraint violated"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
