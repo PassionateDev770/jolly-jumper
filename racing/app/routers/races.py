@@ -91,7 +91,7 @@ def register_horse(
     created_registration = to_registration_read(registration)
     return ApiResponse(
         data=created_registration,
-        message=f"Horse #{payload.horse_id} registered for race #{race_id}",
+        message=f"Horse #{payload.horse_id} registered in race #{race_id}",
     )
 
 
