@@ -1,0 +1,7 @@
+info:
+  name: lifecycle
+  type: folder
+  seq: 6
+
+request:
+  auth: inherit

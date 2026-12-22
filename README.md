@@ -64,6 +64,13 @@ puis lancez toute la collection avec **Run** : toutes les assertions doivent pas
 Les identifiants sont récupérés dans les réponses (`bru.setVar`), jamais écrits en dur :
 la collection peut être relancée autant de fois que nécessaire.
 
+Les règles du cycle de vie sont testées sans base de données ni FastAPI :
+
+```bash
+cd racing
+uv run python -m pytest
+```
+
 ## Routes
 
 | Méthode | Chemin | Succès | Erreurs | Message |
@@ -80,8 +87,9 @@ la collection peut être relancée autant de fois que nécessaire.
 | POST | `/races` | 201 | 404 si l'hippodrome est inconnu, 422 | Race #{id} created |
 | GET | `/races` | 200 | | All races retrieved |
 | GET | `/races/{race_id}` | 200 | 404 | Race #{id} retrieved |
-| POST | `/races/{race_id}/registrations` | 201 | 404 si la course ou le cheval est inconnu, 409 si déjà inscrit, 422 | Horse #{id} registered in race #{id} |
+| POST | `/races/{race_id}/registrations` | 201 | 404 si la course ou le cheval est inconnu, 409 si déjà inscrit ou si les paris sont ouverts, 422 | Horse #{id} registered in race #{id} |
 | GET | `/races/{race_id}/registrations` | 200 | 404 | Registrations of race #{id} retrieved |
+| POST | `/races/{race_id}/betting-opening` | 200 | 404, 409 si la transition est interdite | Betting opened for race #{id} |
 
 Toutes les réponses suivent la même enveloppe :
 
@@ -194,4 +202,257 @@ erDiagram
 
 *À compléter par le groupe.*
 
-- Rien n'empêche encore d'inscrire un cheval à une course terminée (TD 4).
+- La table `races` ne stocke pas encore le gagnant, et seule l'ouverture des paris est exposée par l'API : fermeture, résultat et annulation existent dans le module mais pas encore en routes (TD 4).
+- La base n'a pas de `CHECK` sur les valeurs de `status` : un état invalide écrit directement en SQL ne serait pas refusé.
+
+## Architecture interne et règles métier
+
+*Première partie, complétée au TD 4.*
+
+### Analyse du code (étape 1)
+
+*À rédiger par le groupe.*
+
+**Code annoté.** Reprendre la route d'inscription d'un cheval à une course
+(`POST /races/{race_id}/registrations`) et indiquer en commentaire, pour chaque bloc
+de la fonction, sa responsabilité :
+
+- **HTTP** : lecture de la requête, schémas Pydantic, codes de statut, enveloppe.
+- **Orchestration** : charger la course et le cheval, vérifier, enregistrer.
+- **Règle métier** : validité de la cote, cheval inscrit une seule fois.
+- **Accès aux données** : session, requêtes SQL, transaction et traduction du refus d'un doublon en 409.
+
+```python
+# HTTP : route POST, code 201 en cas de succès
+@router.post("/{race_id}/registrations", status_code=status.HTTP_201_CREATED)
+def register_horse(
+    # HTTP : race_id est lu dans le chemin ; payload est validé par Pydantic
+    # (RegistrationCreate) avant l'appel, une requête invalide donne 422.
+    # Règle métier : la cote est > 1, <= 100, avec au plus deux décimales
+    # (Field du schéma RegistrationCreate).
+    race_id: int,
+    payload: RegistrationCreate,
+    # Accès aux données : session SQLAlchemy injectée par get_session
+    session: Session = Depends(get_session),
+) -> ApiResponse[RegistrationRead]:  # HTTP : réponse dans l'enveloppe ApiResponse
+    # Orchestration : charger la course (Accès aux données : SELECT par clé
+    # primaire ; HTTP : 404 si elle n'existe pas)
+    race = get_race_or_404(session, race_id)
+
+    # Règle métier (TD 3) : inscription possible seulement à l'état SCHEDULED.
+    # La route ne décide pas : elle consulte le module du cycle de vie, qui lève
+    # RaceStateError, traduite en 409 par le gestionnaire d'exceptions de main.py.
+    ensure_registrations_open(race.status)
+
+    # Orchestration : vérifier que le cheval existe
+    # (Accès aux données : SELECT par clé primaire ; HTTP : 404 sinon)
+    if session.get(Horse, payload.horse_id) is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"Horse {payload.horse_id} not found"
+        )
+
+    # Orchestration : construire et enregistrer l'inscription
+    # (Accès aux données : INSERT ajouté à la session, pas encore envoyé)
+    registration = RaceRegistration(race_id=race_id, **payload.model_dump())
+    session.add(registration)
+
+    # Accès aux données : COMMIT de la transaction.
+    # Règle métier « un cheval n'est inscrit qu'une fois à une course » :
+    # exprimée UNIQUEMENT par la contrainte UNIQUE (race_id, horse_id) de la base.
+    # Un doublon lève IntegrityError, que commit_or_409 annule (rollback) et
+    # traduit en HTTP 409 « Data constraint violated ».
+    commit_or_409(session)
+
+    # Accès aux données : relire la ligne enregistrée (id attribué par la base)
+    session.refresh(registration)
+
+    # HTTP : conversion en schéma de sortie (RegistrationRead, avec horse_name
+    # lu via la relation) et réponse dans l'enveloppe
+    created_registration = to_registration_read(registration)
+    return ApiResponse(
+        data=created_registration,
+        message=f"Horse #{payload.horse_id} registered in race #{race_id}",
+    )
+```
+
+**1. Quelles règles métier sont exprimées dans cette fonction, et lesquelles ne le sont que par une contrainte de la base de données ?**
+
+Réponse :
+
+**2. Que faudrait-il démarrer pour tester la règle « un cheval n'est inscrit qu'une fois à une course » ?**
+
+Réponse :
+
+**3. Si plusieurs routes devaient vérifier l'état d'une course, que se passerait-il en cas de changement de règle ?**
+
+Réponse :
+
+### Cycle de vie d'une course
+
+```mermaid
+stateDiagram-v2
+    [*] --> SCHEDULED : programmation (POST /races)
+    SCHEDULED --> BETTING_OPEN : ouverture des paris
+    BETTING_OPEN --> BETTING_CLOSED : fermeture des paris
+    BETTING_CLOSED --> FINISHED : enregistrement du gagnant
+    SCHEDULED --> CANCELLED : annulation
+    BETTING_OPEN --> CANCELLED : annulation
+    BETTING_CLOSED --> CANCELLED : annulation
+    FINISHED --> [*]
+    CANCELLED --> [*]
+
+    note right of SCHEDULED : inscription des participants et de leur cote possible
+    note right of BETTING_OPEN : participants et cotes figés, paris acceptés
+```
+
+Toutes ces transitions sont décrites à un seul endroit, le dictionnaire
+`ALLOWED_TRANSITIONS` de [`app/race_lifecycle.py`](racing/app/race_lifecycle.py).
+Seule l'ouverture des paris est exposée par l'API pour l'instant
+(`POST /races/{race_id}/betting-opening`).
+
+### Où chaque règle est garantie
+
+| Règle | Où elle est garantie | Test qui la vérifie |
+|---|---|---|
+| Une course est créée à l'état `SCHEDULED` | Modèle SQLAlchemy (`default=RaceStatus.SCHEDULED`) ; `RaceCreate` n'a pas de champ `status`, une valeur envoyée par le client est ignorée | Bruno `races/CreateRace` (envoie `"status": "FINISHED"`, reçoit `SCHEDULED`) |
+| `SCHEDULED → BETTING_OPEN`, toute autre origine refusée | Module du cycle de vie (`open_betting`) | pytest `test_full_cycle_…`, `test_opening_betting_twice_is_refused` ; Bruno `lifecycle/OpenBetting`, `lifecycle/OpenBettingAgain` |
+| `BETTING_OPEN → BETTING_CLOSED`, toute autre origine refusée | Module (`close_betting`) | pytest `test_full_cycle_…`, `test_closing_betting_when_not_open_is_refused` |
+| `BETTING_CLOSED → FINISHED`, toute autre origine refusée | Module (`finish`) | pytest `test_full_cycle_…`, `test_recording_winner_before_betting_closed_is_refused` |
+| Le gagnant est un participant | Module (`finish`) | pytest `test_unregistered_winner_is_refused` |
+| Annulation possible tant que la course n'est pas terminée | Module (`cancel`) | pytest `test_cancelling_unfinished_race_is_allowed`, `test_cancelling_finished_race_is_refused` |
+| `FINISHED` et `CANCELLED` sont terminaux | Module (ensemble vide dans `ALLOWED_TRANSITIONS`) | pytest `test_no_transition_is_possible_from_cancelled` |
+| Inscriptions uniquement à l'état `SCHEDULED` | Module (`ensure_registrations_open`), appelé par la route d'inscription | pytest `test_registration_is_refused_once_betting_is_open` ; Bruno `lifecycle/RegisterThirdHorse` |
+| Un cheval n'est inscrit qu'une fois à une course | Base de données (`UNIQUE (race_id, horse_id)`) | Bruno `races/RegisterFirstHorseTwice` |
+| Cote `> 1` et `≤ 100`, au plus deux décimales | Schéma Pydantic (`Field(gt=1, le=100, decimal_places=2)`) **et** base (`CHECK`, `NUMERIC(5, 2)`) | Bruno `races/RegisterWithOdds1`, `RegisterWithOdds10001`, `RegisterWithOdds2505` |
+| Une course a lieu dans un hippodrome existant | Route (404 explicite) **et** base (clé étrangère) | Bruno `races/CreateRaceWithUnknownRacecourse` |
+| La date d'une course porte un fuseau horaire | Schéma Pydantic (`AwareDatetime`) | Bruno `races/CreateRaceWithoutTimezone` |
+| Un cheval inscrit ne peut pas être supprimé | Base de données (clé étrangère, pas de cascade) | Bruno `races/DeleteRegisteredHorse` |
+
+**Pourquoi certaines règles sont garanties à plusieurs endroits.** Chaque couche a un rôle différent :
+
+- **Pydantic** refuse une requête invalide au plus tôt, avant tout accès à la base, avec un message précis (422) qui dit au client quel champ corriger.
+- **La base de données** est la dernière ligne de défense. Elle protège les données quel que soit le chemin d'écriture : une autre route, un script, Adminer, ou deux requêtes simultanées. Par exemple, deux inscriptions identiques arrivant en même temps peuvent toutes deux passer une vérification faite en Python, seule la contrainte `UNIQUE` garantit qu'une seule est enregistrée.
+- **Le module du cycle de vie** porte les règles qui dépendent de l'état de la course. Pydantic ne voit que la requête et ne connaît pas l'état stocké ; la base pourrait le faire (déclencheurs) mais la règle deviendrait difficile à lire et à tester.
+
+### Règles centralisées ou dispersées
+
+Dans une version dispersée, chaque route écrirait ses propres `if race.status == "…"`.
+
+| | Module centralisé | Vérifications dans chaque route |
+|---|---|---|
+| Lecture | Le dictionnaire `ALLOWED_TRANSITIONS` montre tout le cycle de vie d'un coup d'œil | Il faut lire toutes les routes pour reconstituer le diagramme |
+| Modification | Une règle change à un seul endroit | Il faut retrouver et modifier chaque copie ; un oubli crée une incohérence |
+| Tests | Fonctions pures, testées en quelques millisecondes sans PostgreSQL ni FastAPI | Chaque règle se teste à travers HTTP et une base, plus lentement |
+| Erreurs | Une seule exception, `RaceStateError`, traduite en 409 par un seul gestionnaire | Chaque route choisit son code et son message |
+
+**Si un nouveau développeur ajoutait une route qui modifie directement l'état**, par exemple `race.status = "FINISHED"`, aucune règle ne l'arrêterait : une course `SCHEDULED` pourrait devenir `FINISHED` sans paris ni gagnant, ou une course annulée pourrait repartir. La base l'accepterait aussi, puisqu'elle ne connaît pas les transitions. Les tests du module resteraient verts, car ils ne testent que le module. Le module ne protège donc que ceux qui l'appellent : la règle d'équipe « l'état ne change qu'à travers `race_lifecycle` » doit être vérifiée en relecture de code (rechercher toutes les affectations `.status =`), et par des tests Bruno sur chaque nouvelle route.
+
+## Conception de Betting Service
+
+*Analyse et conception uniquement : Betting Service n'est pas développé dans cette itération (complété au TD 4).*
+
+### Frontière entre les deux services
+
+| Donnée | Service propriétaire |
+|---|---|
+| Chevaux | Racing Service |
+| Hippodromes | Racing Service |
+| Courses et leur état | Racing Service |
+| Participants (inscriptions) | Racing Service |
+| Cotes | Racing Service |
+| Résultats (gagnant) | Racing Service |
+| Parieurs | Betting Service |
+| Soldes | Betting Service |
+| Paris | Betting Service |
+
+```mermaid
+flowchart LR
+    subgraph Racing["Racing Service (amont)"]
+        R["Chevaux, hippodromes,<br/>courses et états,<br/>participants, cotes, résultats"]
+    end
+    subgraph Betting["Betting Service (aval)"]
+        B["Parieurs, soldes, paris"]
+    end
+    Racing -- "état de la course (BETTING_OPEN, FINISHED, CANCELLED)<br/>participants et cotes<br/>gagnant" --> Betting
+```
+
+**Betting Service dépend de Racing Service**, jamais l'inverse. Il a besoin de savoir :
+
+- à l'enregistrement d'un pari : si la course est `BETTING_OPEN`, si le cheval y participe, et sa cote ;
+- au règlement : si la course est `FINISHED` et quel cheval a gagné, ou si elle est `CANCELLED`.
+
+Racing Service n'a besoin d'aucune information sur les paris : il fonctionne seul.
+
+### Autonomie des données
+
+Betting Service ne doit jamais lire directement la base de Racing Service :
+
+- **Couplage au schéma** : Racing Service ne pourrait plus renommer une colonne ou réorganiser ses tables sans casser Betting Service. Son API est son contrat public ; ses tables sont un détail interne.
+- **Règles contournées** : la base ne contient que des données brutes ; les règles (cycle de vie, format des réponses) sont dans le code de Racing Service. Lire la table directement, c'est risquer d'interpréter un état autrement que lui.
+- **Responsabilité et sécurité** : chaque service est seul responsable de ses données et de leur cohérence ; des identifiants d'accès partagés étendraient les droits de Betting Service au-delà de son besoin.
+- **Déploiement indépendant** : chaque service peut changer de version, de base ou de moteur sans coordonner l'autre.
+
+**Référencer une course et un cheval sans clé étrangère.** Un pari stocke `race_id` et `horse_id` comme de simples entiers, des **identifiants externes** attribués par Racing Service, sans contrainte de clé étrangère. Leur validité est vérifiée par un appel à l'API de Racing Service au moment du pari (`GET /races/{race_id}` pour l'état, `GET /races/{race_id}/registrations` pour le participant et sa cote). La cote est **copiée** dans le pari : le règlement ne dépend plus d'une donnée qui appartient à un autre service.
+
+### Modèle du domaine
+
+| Entité (nom dans le code) | Attributs | Associations |
+|---|---|---|
+| Parieur (`Bettor`) | `id`, `name`, `balance` (solde, initialisé à 1 000 crédits) | possède 0..* paris et 0..* mouvements |
+| Pari (`Bet`) | `id`, `bettor_id`, `race_id` (externe), `horse_id` (externe), `stake` (mise), `odds` (cote copiée), `status`, `payout` (gain crédité, vide tant que non réglé), `placed_at`, `settled_at` | appartient à 1 parieur ; référence 1 course et 1 cheval de Racing Service par identifiant |
+| Mouvement de crédits (`CreditMovement`) | `id`, `bettor_id`, `bet_id`, `kind` (`STAKE_DEBIT`, `WINNINGS_CREDIT`, `REFUND`), `amount`, `created_at` | appartient à 1 parieur et concerne 1 pari |
+
+```mermaid
+classDiagram
+    direction LR
+    class Bettor {
+        id
+        name
+        balance
+    }
+    class Bet {
+        id
+        race_id (externe)
+        horse_id (externe)
+        stake
+        odds
+        status
+        payout
+        placed_at
+        settled_at
+    }
+    class CreditMovement {
+        id
+        kind
+        amount
+        created_at
+    }
+    Bettor "1" -- "0..*" Bet : place
+    Bettor "1" -- "0..*" CreditMovement : subit
+    Bet "1" -- "1..2" CreditMovement : génère
+```
+
+Le mouvement de crédits rend chaque variation du solde traçable : le solde est toujours égal à 1 000 plus la somme des mouvements. Une contrainte `UNIQUE (bet_id, kind)` garantit en base qu'un pari n'est débité, crédité ou remboursé qu'une seule fois.
+
+**Convention sur les crédits.** Les montants sont des `Decimal` (`NUMERIC(12, 2)` en base), jamais des `float`, avec deux décimales comme les cotes. La mise est saisie avec au plus deux décimales. Le gain d'un pari gagnant est `mise × cote` (mise comprise), arrondi au centième **inférieur** (`ROUND_DOWN`). Ce choix :
+
+- est reproductible : la même mise et la même cote donnent toujours le même gain ;
+- ne crée jamais de crédits qui n'existent pas : l'arrondi ne joue jamais en faveur du parieur au-delà du calcul exact ;
+- reste simple à expliquer : par exemple, `10.00 × 2.55 = 25.50` et `3.33 × 2.55 = 8.4915 → 8.49`.
+
+### Cycle de vie d'un pari
+
+```mermaid
+stateDiagram-v2
+    [*] --> PLACED : enregistrement (course BETTING_OPEN, mise débitée)
+    PLACED --> WON : course FINISHED, cheval gagnant (gain crédité)
+    PLACED --> LOST : course FINISHED, autre cheval gagnant
+    PLACED --> REFUNDED : course CANCELLED (mise recréditée)
+    WON --> [*]
+    LOST --> [*]
+    REFUNDED --> [*]
+```
+
+- Il n'existe pas d'état « en attente de débit » : le pari et le débit de la mise sont enregistrés dans **la même transaction** de la base de Betting Service. Un parieur n'est jamais débité sans pari, et inversement.
+- `WON`, `LOST` et `REFUNDED` sont terminaux : un pari n'est réglé ou remboursé **qu'une seule fois**. Le changement d'état et le crédit du solde se font dans la même transaction, et seulement si le pari est encore `PLACED` (par exemple `UPDATE … WHERE status = 'PLACED'`). Un second règlement ne trouve plus de pari `PLACED` et ne crédite rien.
+- Une course annulée après la fermeture des paris rembourse tous ses paris `PLACED`.

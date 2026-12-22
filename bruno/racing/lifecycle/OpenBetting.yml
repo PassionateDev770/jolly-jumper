@@ -1,0 +1,34 @@
+info:
+  name: "Open betting"
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{raceId}}/betting-opening"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.id
+      operator: eq
+      value: "{{raceId}}"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Prix du Lifecycle"
+    - expression: res.body.data.status
+      operator: eq
+      value: "BETTING_OPEN"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
