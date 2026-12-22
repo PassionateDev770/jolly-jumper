@@ -12,6 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.race_lifecycle import RaceStatus
 
 
 class Horse(Base):
@@ -38,7 +39,7 @@ class Race(Base):
     name: Mapped[str] = mapped_column(String(100))
     racecourse_id: Mapped[int] = mapped_column(ForeignKey("racecourses.id"))
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    status: Mapped[str] = mapped_column(String(20), default="SCHEDULED")
+    status: Mapped[str] = mapped_column(String(20), default=RaceStatus.SCHEDULED)
 
 
 class RaceRegistration(Base):

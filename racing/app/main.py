@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.database import Base, engine
+from app.race_lifecycle import RaceStateError
 from app.routers import horses, racecourses, races
 from app.schemas import ApiError, ApiResponse
 
@@ -37,6 +38,15 @@ async def validation_exception_handler(
     messages = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
     body = ApiError(error="; ".join(messages))
     return JSONResponse(status_code=422, content=body.model_dump())
+
+
+@app.exception_handler(RaceStateError)
+async def race_state_exception_handler(
+    request: Request, exc: RaceStateError
+) -> JSONResponse:
+    # Règle métier violée : 409 Conflict dans l'enveloppe ApiError
+    body = ApiError(error=str(exc))
+    return JSONResponse(status_code=409, content=body.model_dump())
 
 
 @app.get("/")
