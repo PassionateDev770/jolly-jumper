@@ -1,7 +1,7 @@
 info:
   name: "Close betting of race 0 (404)"
   type: http
-  seq: 21
+  seq: 22
 
 http:
   method: POST

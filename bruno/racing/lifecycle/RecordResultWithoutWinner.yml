@@ -1,7 +1,7 @@
 info:
   name: "Record result without winner (422)"
   type: http
-  seq: 19
+  seq: 20
 
 http:
   method: POST

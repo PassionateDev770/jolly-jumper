@@ -1,0 +1,28 @@
+info:
+  name: "Close betting of scheduled race (409)"
+  type: http
+  seq: 17
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{secondRaceId}}/betting-closing"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Cannot move race from SCHEDULED to BETTING_CLOSED"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
