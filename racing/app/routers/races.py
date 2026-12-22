@@ -4,12 +4,20 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_session
 from app.models import Horse, Race, Racecourse, RaceRegistration
-from app.race_lifecycle import ensure_registrations_open, open_betting
+from app.race_lifecycle import (
+    cancel,
+    close_betting,
+    ensure_registrations_open,
+    finish,
+    open_betting,
+)
 from app.routers.horses import commit_or_409
 from app.schemas import (
     ApiResponse,
     RaceCreate,
+    RaceDetail,
     RaceRead,
+    RaceResult,
     RegistrationCreate,
     RegistrationRead,
 )
@@ -54,9 +62,9 @@ def list_races(
 @router.get("/{race_id}")
 def get_race(
     race_id: int, session: Session = Depends(get_session)
-) -> ApiResponse[RaceRead]:
+) -> ApiResponse[RaceDetail]:
     race = get_race_or_404(session, race_id)
-    found_race = RaceRead.model_validate(race)
+    found_race = RaceDetail.model_validate(race)  # participants chargés ici
     return ApiResponse(data=found_race, message=f"Race #{race_id} retrieved")
 
 
@@ -77,14 +85,55 @@ def create_race(
 @router.post("/{race_id}/betting-opening")
 def open_race_betting(
     race_id: int, session: Session = Depends(get_session)
-) -> ApiResponse[RaceRead]:
+) -> ApiResponse[RaceDetail]:
     # La route orchestre, le module race_lifecycle décide
     race = get_race_or_404(session, race_id)
     race.status = open_betting(race.status)
     commit_or_409(session)
     session.refresh(race)
-    updated_race = RaceRead.model_validate(race)
+    updated_race = RaceDetail.model_validate(race)  # même format que GET
     return ApiResponse(data=updated_race, message=f"Betting opened for race #{race_id}")
+
+
+@router.post("/{race_id}/betting-closing")
+def close_race_betting(
+    race_id: int, session: Session = Depends(get_session)
+) -> ApiResponse[RaceDetail]:
+    race = get_race_or_404(session, race_id)
+    race.status = close_betting(race.status)
+    commit_or_409(session)
+    session.refresh(race)
+    updated_race = RaceDetail.model_validate(race)
+    return ApiResponse(data=updated_race, message=f"Betting closed for race #{race_id}")
+
+
+@router.post("/{race_id}/result")
+def record_race_result(
+    race_id: int, payload: RaceResult, session: Session = Depends(get_session)
+) -> ApiResponse[RaceDetail]:
+    race = get_race_or_404(session, race_id)
+    # Participants lus par la relation race.registrations, sans requête écrite
+    participant_ids = [registration.horse_id for registration in race.registrations]
+    race.status = finish(race.status, payload.winner_horse_id, participant_ids)
+    race.winner_horse_id = payload.winner_horse_id  # seulement si le module accepte
+    commit_or_409(session)
+    session.refresh(race)
+    updated_race = RaceDetail.model_validate(race)
+    return ApiResponse(
+        data=updated_race, message=f"Result recorded for race #{race_id}"
+    )
+
+
+@router.post("/{race_id}/cancellation")
+def cancel_race(
+    race_id: int, session: Session = Depends(get_session)
+) -> ApiResponse[RaceDetail]:
+    race = get_race_or_404(session, race_id)
+    race.status = cancel(race.status)
+    commit_or_409(session)
+    session.refresh(race)
+    updated_race = RaceDetail.model_validate(race)
+    return ApiResponse(data=updated_race, message=f"Race #{race_id} cancelled")
 
 
 # HTTP : route POST, code 201 en cas de succès

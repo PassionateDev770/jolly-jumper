@@ -1,0 +1,31 @@
+info:
+  name: "Close betting"
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{raceId}}/betting-closing"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.status
+      operator: eq
+      value: "BETTING_CLOSED"
+    - expression: res.body.data.winner_horse_id
+      operator: eq
+      value: "null"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

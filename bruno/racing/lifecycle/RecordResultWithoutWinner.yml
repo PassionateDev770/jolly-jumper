@@ -1,0 +1,28 @@
+info:
+  name: "Record result without winner (422)"
+  type: http
+  seq: 19
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{raceId}}/result"
+  body:
+    type: json
+    data: "{}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "422"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

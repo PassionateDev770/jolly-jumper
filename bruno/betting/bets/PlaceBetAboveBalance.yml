@@ -1,0 +1,31 @@
+info:
+  name: "Place bet above balance (409)"
+  type: http
+  seq: 16
+
+http:
+  method: POST
+  url: "{{baseUrl}}/bets"
+  body:
+    type: json
+    data: "{\"bettor_id\": {{bettorId}}, \"race_id\": {{raceId}}, \"horse_id\": {{secondHorseId}}, \"stake\": \"990.01\"}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Stake 990.01 exceeds balance 990.00"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

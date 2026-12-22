@@ -1,0 +1,28 @@
+info:
+  name: "Racing - register second horse"
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{racingUrl}}/races/{{raceId}}/registrations"
+  body:
+    type: json
+    data: "{\"horse_id\": {{secondHorseId}}, \"odds\": \"4\"}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -22,6 +22,24 @@ runtime:
     - expression: res.body.data.status
       operator: eq
       value: "SCHEDULED"
+    - expression: res.body.data.registrations.length
+      operator: eq
+      value: "2"
+    - expression: res.body.data.registrations[0].horse_id
+      operator: eq
+      value: "{{firstHorseId}}"
+    - expression: res.body.data.registrations[0].odds
+      operator: eq
+      value: "\"2.50\""
+    - expression: res.body.data.registrations[1].horse_id
+      operator: eq
+      value: "{{secondHorseId}}"
+    - expression: res.body.data.registrations[1].odds
+      operator: eq
+      value: "\"100.00\""
+    - expression: res.body.data.winner_horse_id
+      operator: eq
+      value: "null"
 
 settings:
   encodeUrl: true

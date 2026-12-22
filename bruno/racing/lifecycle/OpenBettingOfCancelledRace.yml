@@ -1,0 +1,28 @@
+info:
+  name: "Open betting of cancelled race (409)"
+  type: http
+  seq: 18
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{secondRaceId}}/betting-opening"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Cannot move race from CANCELLED to BETTING_OPEN"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

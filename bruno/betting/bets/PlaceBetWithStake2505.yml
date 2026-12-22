@@ -1,0 +1,28 @@
+info:
+  name: "Place bet with stake 2.505 (422)"
+  type: http
+  seq: 18
+
+http:
+  method: POST
+  url: "{{baseUrl}}/bets"
+  body:
+    type: json
+    data: "{\"bettor_id\": {{bettorId}}, \"race_id\": {{raceId}}, \"horse_id\": {{secondHorseId}}, \"stake\": \"2.505\"}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "422"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,7 +1,9 @@
-# Jolly Jumper — Racing Service
+# Jolly Jumper — Racing Service et Betting Service
 
 API REST de Jolly Jumper (Technologies du Web, M2 Sciences des Données).
 Racing Service gère les chevaux, les hippodromes, les courses et les inscriptions des chevaux aux courses.
+Betting Service gère les parieurs, leur solde de crédits virtuels et leurs paris sur le cheval gagnant ;
+il a sa propre base et ne lit les courses qu'à travers l'API de Racing Service.
 
 ## Membres du groupe
 
@@ -31,9 +33,12 @@ Créez les fichiers `.env` à partir des exemples, puis remplacez `change-moi` p
 cp racing-db/.env.example racing-db/.env
 cp racing/.env.example racing/.env
 cp adminer/.env.example adminer/.env
+cp betting-db/.env.example betting-db/.env
+cp betting/.env.example betting/.env
 ```
 
-Le mot de passe doit être **le même** dans `racing-db/.env` et `racing/.env`.
+Le mot de passe doit être **le même** dans `racing-db/.env` et `racing/.env`,
+et **le même** dans `betting-db/.env` et `betting/.env`.
 Les fichiers `.env` ne sont jamais versionnés.
 
 ## Lancement
@@ -45,14 +50,16 @@ docker compose up --build
 En développement, avec rechargement automatique du code :
 
 ```bash
-docker compose up --watch
+docker compose up --build --watch
 ```
 
 | Service | URL |
 |---|---|
-| API | http://localhost:8000 |
-| Documentation interactive (Swagger) | http://localhost:8000/docs |
-| Adminer (base de données) | http://localhost:8080 |
+| Racing API | http://localhost:8000 |
+| Racing, documentation interactive (Swagger) | http://localhost:8000/docs |
+| Betting API | http://localhost:8001 |
+| Betting, documentation interactive (Swagger) | http://localhost:8001/docs |
+| Adminer (bases de données : serveur `racing-db` ou `betting-db`) | http://localhost:8080 |
 
 Arrêt : `docker compose down`. Les données sont conservées dans un volume ;
 `docker compose down -v` les supprime définitivement.
@@ -64,14 +71,19 @@ puis lancez toute la collection avec **Run** : toutes les assertions doivent pas
 Les identifiants sont récupérés dans les réponses (`bru.setVar`), jamais écrits en dur :
 la collection peut être relancée autant de fois que nécessaire.
 
-Les règles du cycle de vie sont testées sans base de données ni FastAPI :
+La collection `bruno/betting` (environnement `betting`) se lance de la même façon, avec les deux services démarrés :
+elle prépare une course ouverte aux paris en appelant Racing Service (`racingUrl`), puis teste Betting Service (`baseUrl`).
+
+Les règles du cycle de vie et des paris sont testées sans base de données ni FastAPI :
 
 ```bash
-cd racing
-uv run python -m pytest
+cd racing && uv run python -m pytest
+cd betting && uv run python -m pytest
 ```
 
 ## Routes
+
+### Racing Service (port 8000)
 
 | Méthode | Chemin | Succès | Erreurs | Message |
 |---|---|---|---|---|
@@ -86,10 +98,37 @@ uv run python -m pytest
 | GET | `/racecourses/{racecourse_id}/races` | 200 | 404 | Races of racecourse #{id} retrieved |
 | POST | `/races` | 201 | 404 si l'hippodrome est inconnu, 422 | Race #{id} created |
 | GET | `/races` | 200 | | All races retrieved |
-| GET | `/races/{race_id}` | 200 | 404 | Race #{id} retrieved |
+| GET | `/races/{race_id}` | 200, la course avec ses participants (`registrations`) et son gagnant | 404 | Race #{id} retrieved |
 | POST | `/races/{race_id}/registrations` | 201 | 404 si la course ou le cheval est inconnu, 409 si déjà inscrit ou si les paris sont ouverts, 422 | Horse #{id} registered in race #{id} |
 | GET | `/races/{race_id}/registrations` | 200 | 404 | Registrations of race #{id} retrieved |
-| POST | `/races/{race_id}/betting-opening` | 200 | 404, 409 si la transition est interdite | Betting opened for race #{id} |
+| POST | `/races/{race_id}/betting-opening` | 200, la course au format de `GET /races/{race_id}` | 404, 409 si la transition est interdite | Betting opened for race #{id} |
+| POST | `/races/{race_id}/betting-closing` | 200, la course au format de `GET /races/{race_id}` | 404, 409 si la transition est interdite | Betting closed for race #{id} |
+| POST | `/races/{race_id}/result` (corps : `{"winner_horse_id": 2}`) | 200, la course au format de `GET /races/{race_id}` | 404, 409 si la transition est interdite ou si le cheval n'est pas inscrit, 422 | Result recorded for race #{id} |
+| POST | `/races/{race_id}/cancellation` | 200, la course au format de `GET /races/{race_id}` | 404, 409 si la course est déjà terminée ou annulée | Race #{id} cancelled |
+
+Toutes les courses renvoyées contiennent `winner_horse_id` (`null` tant que la course n'est pas terminée).
+Seule la lecture d'une course (`GET /races/{race_id}`, et les commandes) contient en plus ses participants :
+
+```json
+{ "id": 1, "name": "Prix de Nancy", "racecourse_id": 1, "scheduled_at": "2026-12-06T13:00:00Z",
+  "status": "FINISHED", "registrations": [{ "horse_id": 1, "odds": "2.50" }, { "horse_id": 2, "odds": "4.00" }],
+  "winner_horse_id": 2 }
+```
+
+### Betting Service (port 8001)
+
+| Méthode | Chemin | Succès | Erreurs | Message |
+|---|---|---|---|---|
+| GET | `/bettors` | 200 | | All bettors retrieved |
+| GET | `/bettors/{bettor_id}` | 200 | 404 | Bettor #{id} retrieved |
+| POST | `/bettors` | 201 (solde initial 1000.00) | 422 | Bettor #{id} created |
+| GET | `/bettors/{bettor_id}/bets` | 200 | 404 | Bets of bettor #{id} retrieved |
+| POST | `/bets` | 201 (cote copiée, mise débitée) | 404 si le parieur ou la course est inconnu, 409 si la course n'est pas `BETTING_OPEN`, si le cheval ne court pas ou si la mise dépasse le solde, 422, 503 si Racing Service est injoignable | Bet #{id} placed |
+| GET | `/bets/{bet_id}` | 200 | 404 | Bet #{id} retrieved |
+
+Le règlement des paris (gagnant, perdant, remboursement) est écrit et testé dans
+[`betting/app/bet_rules.py`](betting/app/bet_rules.py), mais pas encore exposé :
+il attend que Racing Service enregistre le gagnant d'une course (TD 4).
 
 Toutes les réponses suivent la même enveloppe :
 
@@ -128,11 +167,13 @@ classDiagram
     Course "*" --> "1" Hippodrome : se déroule dans
     Course "1" *-- "*" Inscription : inscriptions
     Inscription "*" --> "1" Cheval : concerne
+    Course "*" --> "0..1" Cheval : gagnant
 ```
 
 - Un hippodrome accueille **plusieurs** courses ; une course se déroule dans **un seul** hippodrome (1-N).
 - Un cheval peut courir **plusieurs** courses ; une course réunit **plusieurs** chevaux (N-N).
   Cette association porte une donnée, la cote : elle devient l'entité d'association **Inscription**.
+- Une course a **au plus un** gagnant, connu seulement quand elle est terminée ; un cheval peut gagner **plusieurs** courses.
 
 ### Modèle relationnel
 
@@ -141,6 +182,7 @@ erDiagram
     racecourses ||--o{ races : "racecourse_id"
     races ||--o{ race_registrations : "race_id"
     horses ||--o{ race_registrations : "horse_id"
+    horses |o--o{ races : "winner_horse_id"
 
     racecourses {
         SERIAL id PK
@@ -153,6 +195,7 @@ erDiagram
         INTEGER racecourse_id FK "NOT NULL"
         TIMESTAMPTZ scheduled_at "NOT NULL"
         VARCHAR_20 status "NOT NULL, SCHEDULED à la création"
+        INTEGER winner_horse_id FK "NULL tant que non terminée"
     }
     race_registrations {
         SERIAL id PK
@@ -180,6 +223,7 @@ erDiagram
 | | `racecourse_id` | `INTEGER` | `NOT NULL`, **clé étrangère** → `racecourses.id` |
 | | `scheduled_at` | `TIMESTAMP WITH TIME ZONE` | `NOT NULL` (stocké en UTC) |
 | | `status` | `VARCHAR(20)` | `NOT NULL`, vaut `SCHEDULED` à la création |
+| | `winner_horse_id` | `INTEGER` | facultatif (`NULL` tant que la course n'est pas terminée), **clé étrangère** → `horses.id` |
 | `race_registrations` | `id` | `SERIAL` | clé primaire |
 | | `race_id` | `INTEGER` | `NOT NULL`, **clé étrangère** → `races.id` |
 | | `horse_id` | `INTEGER` | `NOT NULL`, **clé étrangère** → `horses.id` |
@@ -202,7 +246,6 @@ erDiagram
 
 *À compléter par le groupe.*
 
-- La table `races` ne stocke pas encore le gagnant, et seule l'ouverture des paris est exposée par l'API : fermeture, résultat et annulation existent dans le module mais pas encore en routes (TD 4).
 - La base n'a pas de `CHECK` sur les valeurs de `status` : un état invalide écrit directement en SQL ne serait pas refusé.
 
 ## Architecture interne et règles métier
@@ -307,8 +350,8 @@ stateDiagram-v2
 
 Toutes ces transitions sont décrites à un seul endroit, le dictionnaire
 `ALLOWED_TRANSITIONS` de [`app/race_lifecycle.py`](racing/app/race_lifecycle.py).
-Seule l'ouverture des paris est exposée par l'API pour l'instant
-(`POST /races/{race_id}/betting-opening`).
+Chaque transition est exposée par une commande de l'API (`betting-opening`, `betting-closing`,
+`result`, `cancellation`) : la route charge la course, appelle le module, puis enregistre le nouvel état.
 
 ### Où chaque règle est garantie
 
@@ -316,11 +359,11 @@ Seule l'ouverture des paris est exposée par l'API pour l'instant
 |---|---|---|
 | Une course est créée à l'état `SCHEDULED` | Modèle SQLAlchemy (`default=RaceStatus.SCHEDULED`) ; `RaceCreate` n'a pas de champ `status`, une valeur envoyée par le client est ignorée | Bruno `races/CreateRace` (envoie `"status": "FINISHED"`, reçoit `SCHEDULED`) |
 | `SCHEDULED → BETTING_OPEN`, toute autre origine refusée | Module du cycle de vie (`open_betting`) | pytest `test_full_cycle_…`, `test_opening_betting_twice_is_refused` ; Bruno `lifecycle/OpenBetting`, `lifecycle/OpenBettingAgain` |
-| `BETTING_OPEN → BETTING_CLOSED`, toute autre origine refusée | Module (`close_betting`) | pytest `test_full_cycle_…`, `test_closing_betting_when_not_open_is_refused` |
-| `BETTING_CLOSED → FINISHED`, toute autre origine refusée | Module (`finish`) | pytest `test_full_cycle_…`, `test_recording_winner_before_betting_closed_is_refused` |
-| Le gagnant est un participant | Module (`finish`) | pytest `test_unregistered_winner_is_refused` |
-| Annulation possible tant que la course n'est pas terminée | Module (`cancel`) | pytest `test_cancelling_unfinished_race_is_allowed`, `test_cancelling_finished_race_is_refused` |
-| `FINISHED` et `CANCELLED` sont terminaux | Module (ensemble vide dans `ALLOWED_TRANSITIONS`) | pytest `test_no_transition_is_possible_from_cancelled` |
+| `BETTING_OPEN → BETTING_CLOSED`, toute autre origine refusée | Module (`close_betting`) | pytest `test_full_cycle_…`, `test_closing_betting_when_not_open_is_refused` ; Bruno `lifecycle/CloseBetting` |
+| `BETTING_CLOSED → FINISHED`, toute autre origine refusée | Module (`finish`) | pytest `test_full_cycle_…`, `test_recording_winner_before_betting_closed_is_refused` ; Bruno `lifecycle/RecordSecondHorseAsWinner` |
+| Le gagnant est un participant | Module (`finish`), à partir de `race.registrations` ; base (clé étrangère `winner_horse_id` → `horses.id`) | pytest `test_unregistered_winner_is_refused` ; Bruno `lifecycle/RecordThirdHorseAsWinner` |
+| Annulation possible tant que la course n'est pas terminée | Module (`cancel`) | pytest `test_cancelling_unfinished_race_is_allowed`, `test_cancelling_finished_race_is_refused` ; Bruno `lifecycle/CancelSecondRace`, `lifecycle/CancelFinishedRace` |
+| `FINISHED` et `CANCELLED` sont terminaux | Module (ensemble vide dans `ALLOWED_TRANSITIONS`) | pytest `test_no_transition_is_possible_from_cancelled` ; Bruno `lifecycle/OpenBettingOfCancelledRace` |
 | Inscriptions uniquement à l'état `SCHEDULED` | Module (`ensure_registrations_open`), appelé par la route d'inscription | pytest `test_registration_is_refused_once_betting_is_open` ; Bruno `lifecycle/RegisterThirdHorse` |
 | Un cheval n'est inscrit qu'une fois à une course | Base de données (`UNIQUE (race_id, horse_id)`) | Bruno `races/RegisterFirstHorseTwice` |
 | Cote `> 1` et `≤ 100`, au plus deux décimales | Schéma Pydantic (`Field(gt=1, le=100, decimal_places=2)`) **et** base (`CHECK`, `NUMERIC(5, 2)`) | Bruno `races/RegisterWithOdds1`, `RegisterWithOdds10001`, `RegisterWithOdds2505` |

@@ -1,0 +1,31 @@
+info:
+  name: "Cancel second race"
+  type: http
+  seq: 17
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{secondRaceId}}/cancellation"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.id
+      operator: eq
+      value: "{{secondRaceId}}"
+    - expression: res.body.data.status
+      operator: eq
+      value: "CANCELLED"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

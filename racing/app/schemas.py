@@ -46,6 +46,32 @@ class RaceRead(BaseModel):
     racecourse_id: int
     scheduled_at: AwareDatetime
     status: str
+    winner_horse_id: int | None
+
+
+class RaceParticipant(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    horse_id: int
+    odds: Decimal
+
+
+class RaceDetail(BaseModel):
+    """Lecture d'une course : RaceRead plus ses participants et leurs cotes."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    racecourse_id: int
+    scheduled_at: AwareDatetime
+    status: str
+    registrations: list[RaceParticipant]
+    winner_horse_id: int | None
+
+
+class RaceResult(BaseModel):
+    winner_horse_id: int
 
 
 class RegistrationCreate(BaseModel):

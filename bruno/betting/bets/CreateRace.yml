@@ -1,0 +1,34 @@
+info:
+  name: "Racing - create race"
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{racingUrl}}/races"
+  body:
+    type: json
+    data: "{\"name\": \"Prix des Paris\", \"racecourse_id\": {{racecourseId}}, \"scheduled_at\": \"2027-09-01T15:00:00+02:00\"}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("raceId", res.body.data.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

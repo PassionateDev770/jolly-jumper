@@ -1,0 +1,31 @@
+info:
+  name: "Place bet on race 0 (404)"
+  type: http
+  seq: 19
+
+http:
+  method: POST
+  url: "{{baseUrl}}/bets"
+  body:
+    type: json
+    data: "{\"bettor_id\": {{bettorId}}, \"race_id\": 0, \"horse_id\": {{firstHorseId}}, \"stake\": \"10\"}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "404"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Race 0 not found"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

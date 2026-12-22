@@ -1,0 +1,28 @@
+info:
+  name: "Read bet 0 (404)"
+  type: http
+  seq: 21
+
+http:
+  method: GET
+  url: "{{baseUrl}}/bets/0"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "404"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Bet 0 not found"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

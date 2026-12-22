@@ -37,6 +37,9 @@ runtime:
     - expression: res.body.data.status
       operator: eq
       value: "SCHEDULED"
+    - expression: res.body.data.winner_horse_id
+      operator: eq
+      value: "null"
 
 settings:
   encodeUrl: true

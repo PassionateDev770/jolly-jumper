@@ -1,0 +1,46 @@
+info:
+  name: "Read finished race"
+  type: http
+  seq: 15
+
+http:
+  method: GET
+  url: "{{baseUrl}}/races/{{raceId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.status
+      operator: eq
+      value: "FINISHED"
+    - expression: res.body.data.registrations.length
+      operator: eq
+      value: "2"
+    - expression: res.body.data.registrations[0].horse_id
+      operator: eq
+      value: "{{firstHorseId}}"
+    - expression: res.body.data.registrations[0].odds
+      operator: eq
+      value: "\"2.50\""
+    - expression: res.body.data.registrations[1].horse_id
+      operator: eq
+      value: "{{secondHorseId}}"
+    - expression: res.body.data.registrations[1].odds
+      operator: eq
+      value: "\"4.00\""
+    - expression: res.body.data.winner_horse_id
+      operator: eq
+      value: "{{secondHorseId}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

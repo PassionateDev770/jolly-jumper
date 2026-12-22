@@ -1,0 +1,40 @@
+info:
+  name: "Create bettor"
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/bettors"
+  body:
+    type: json
+    data: "{\"name\": \"Calamity Jane\"}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("bettorId", res.body.data.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Calamity Jane"
+    - expression: res.body.data.balance
+      operator: eq
+      value: "\"1000.00\""
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

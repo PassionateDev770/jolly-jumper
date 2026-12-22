@@ -40,6 +40,12 @@ class Race(Base):
     racecourse_id: Mapped[int] = mapped_column(ForeignKey("racecourses.id"))
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), default=RaceStatus.SCHEDULED)
+    # Gagnant : vide tant que la course n'est pas terminée
+    winner_horse_id: Mapped[int | None] = mapped_column(ForeignKey("horses.id"))
+    # Participants de la course, chargés par SQLAlchemy à partir de race_id
+    registrations: Mapped[list["RaceRegistration"]] = relationship(
+        order_by="RaceRegistration.id"
+    )
 
 
 class RaceRegistration(Base):

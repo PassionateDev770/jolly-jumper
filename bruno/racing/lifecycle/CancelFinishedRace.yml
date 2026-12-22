@@ -1,0 +1,28 @@
+info:
+  name: "Cancel finished race (409)"
+  type: http
+  seq: 14
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{raceId}}/cancellation"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Cannot move race from FINISHED to CANCELLED"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -25,6 +25,12 @@ runtime:
     - expression: res.body.data.status
       operator: eq
       value: "BETTING_OPEN"
+    - expression: res.body.data.registrations.length
+      operator: eq
+      value: "2"
+    - expression: res.body.data.winner_horse_id
+      operator: eq
+      value: "null"
 
 settings:
   encodeUrl: true

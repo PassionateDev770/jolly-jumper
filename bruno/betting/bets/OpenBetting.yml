@@ -1,0 +1,28 @@
+info:
+  name: "Racing - open betting"
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{racingUrl}}/races/{{raceId}}/betting-opening"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.status
+      operator: eq
+      value: "BETTING_OPEN"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

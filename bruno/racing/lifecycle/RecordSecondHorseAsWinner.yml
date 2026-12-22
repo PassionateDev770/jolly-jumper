@@ -1,0 +1,34 @@
+info:
+  name: "Record second horse as winner"
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races/{{raceId}}/result"
+  body:
+    type: json
+    data: "{\"winner_horse_id\": {{secondHorseId}}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.status
+      operator: eq
+      value: "FINISHED"
+    - expression: res.body.data.winner_horse_id
+      operator: eq
+      value: "{{secondHorseId}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

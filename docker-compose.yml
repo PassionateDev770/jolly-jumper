@@ -35,6 +35,41 @@ services:
         - action: rebuild
           path: ./racing/uv.lock
 
+  betting-db:
+    image: postgres:17
+    networks:
+      - jolly_jumper
+    env_file: betting-db/.env
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - betting_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  betting:
+    build: ./betting
+    env_file: betting/.env
+    command: ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8001:8000"
+    depends_on:
+      betting-db:
+        condition: service_healthy
+      racing:
+        condition: service_started
+    networks:
+      - jolly_jumper
+    develop:
+      watch:
+        - action: sync
+          path: ./betting/app
+          target: /code/app
+        - action: rebuild
+          path: ./betting/uv.lock
+
   adminer:
     image: adminer
     env_file: adminer/.env
@@ -48,6 +83,7 @@ services:
 
 volumes:
   racing_data:
+  betting_data:
 
 networks:
   jolly_jumper:

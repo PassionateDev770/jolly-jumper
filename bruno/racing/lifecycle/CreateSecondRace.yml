@@ -1,0 +1,37 @@
+info:
+  name: "Create second race"
+  type: http
+  seq: 16
+
+http:
+  method: POST
+  url: "{{baseUrl}}/races"
+  body:
+    type: json
+    data: "{\"name\": \"Prix de l'Annulation\", \"racecourse_id\": {{racecourseId}}, \"scheduled_at\": \"2027-06-02T15:00:00+02:00\"}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("secondRaceId", res.body.data.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.status
+      operator: eq
+      value: "SCHEDULED"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,52 @@
+info:
+  name: "Place bet"
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{baseUrl}}/bets"
+  body:
+    type: json
+    data: "{\"bettor_id\": {{bettorId}}, \"race_id\": {{raceId}}, \"horse_id\": {{firstHorseId}}, \"stake\": \"10\"}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("betId", res.body.data.id);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.success
+      operator: eq
+      value: "true"
+    - expression: res.body.data.bettor_id
+      operator: eq
+      value: "{{bettorId}}"
+    - expression: res.body.data.race_id
+      operator: eq
+      value: "{{raceId}}"
+    - expression: res.body.data.horse_id
+      operator: eq
+      value: "{{firstHorseId}}"
+    - expression: res.body.data.stake
+      operator: eq
+      value: "\"10.00\""
+    - expression: res.body.data.odds
+      operator: eq
+      value: "\"2.55\""
+    - expression: res.body.data.status
+      operator: eq
+      value: "PLACED"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

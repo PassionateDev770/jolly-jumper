@@ -1,0 +1,31 @@
+info:
+  name: "Place bet on horse not running (409)"
+  type: http
+  seq: 15
+
+http:
+  method: POST
+  url: "{{baseUrl}}/bets"
+  body:
+    type: json
+    data: "{\"bettor_id\": {{bettorId}}, \"race_id\": {{raceId}}, \"horse_id\": {{thirdHorseId}}, \"stake\": \"10\"}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.success
+      operator: eq
+      value: "false"
+    - expression: res.body.error
+      operator: eq
+      value: "Horse {{thirdHorseId}} does not run in this race"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
