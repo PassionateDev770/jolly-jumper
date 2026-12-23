@@ -81,6 +81,18 @@ services:
     networks:
       - jolly_jumper
 
+  adminer-betting:
+    image: adminer
+    environment:
+      ADMINER_DEFAULT_SERVER: betting-db
+    ports:
+      - "8081:8080"
+    depends_on:
+      betting-db:
+        condition: service_healthy
+    networks:
+      - jolly_jumper
+
 volumes:
   racing_data:
   betting_data:

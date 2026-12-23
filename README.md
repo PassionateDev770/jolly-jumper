@@ -7,16 +7,18 @@ il a sa propre base et ne lit les courses qu'à travers l'API de Racing Service.
 
 ## Membres du groupe
 
-- Alimatou Sadiya DIAHO
-- Assia
-- Hocine
+| Prénom | Nom | Adresse mail universitaire |
+|---|---|---|
+| Alimatou Sadiya | DIAHO | *à compléter*@etu.univ-lorraine.fr |
+| Assia | *à compléter* | *à compléter*@etu.univ-lorraine.fr |
+| Hocine | *à compléter* | *à compléter*@etu.univ-lorraine.fr |
 
 
 ## Stack
 
 - **FastAPI** et **Pydantic** pour l'API et la validation des données
 - **SQLAlchemy** et **PostgreSQL 17** pour la persistance
-- **Docker Compose** pour lancer la base, l'API et Adminer
+- **Docker Compose** pour lancer les deux bases, les deux API et Adminer
 - **Bruno** pour la collection de tests rejouable (`bruno/`)
 
 ## Prérequis
@@ -41,6 +43,10 @@ Le mot de passe doit être **le même** dans `racing-db/.env` et `racing/.env`,
 et **le même** dans `betting-db/.env` et `betting/.env`.
 Les fichiers `.env` ne sont jamais versionnés.
 
+Le TD 4 ajoute la colonne `winner_horse_id` à la table `races`. `create_all` ne modifie pas une table
+existante : une base créée avant le TD 4 doit être recréée avec `docker compose down -v`
+(toutes les données sont perdues).
+
 ## Lancement
 
 ```bash
@@ -59,7 +65,8 @@ docker compose up --build --watch
 | Racing, documentation interactive (Swagger) | http://localhost:8000/docs |
 | Betting API | http://localhost:8001 |
 | Betting, documentation interactive (Swagger) | http://localhost:8001/docs |
-| Adminer (bases de données : serveur `racing-db` ou `betting-db`) | http://localhost:8080 |
+| Adminer, base de Racing (serveur `racing-db`) | http://localhost:8080 |
+| Adminer, base de Betting (serveur `betting-db`) | http://localhost:8081 |
 
 Arrêt : `docker compose down`. Les données sont conservées dans un volume ;
 `docker compose down -v` les supprime définitivement.
@@ -128,7 +135,7 @@ Seule la lecture d'une course (`GET /races/{race_id}`, et les commandes) contien
 
 Le règlement des paris (gagnant, perdant, remboursement) est écrit et testé dans
 [`betting/app/bet_rules.py`](betting/app/bet_rules.py), mais pas encore exposé :
-il attend que Racing Service enregistre le gagnant d'une course (TD 4).
+le paiement des gains fait partie de la conception (voir « Contrat d'API de Betting Service »).
 
 Toutes les réponses suivent la même enveloppe :
 
@@ -244,9 +251,7 @@ erDiagram
 
 ### Limites
 
-*À compléter par le groupe.*
-
-- La base n'a pas de `CHECK` sur les valeurs de `status` : un état invalide écrit directement en SQL ne serait pas refusé.
+Voir la section « Choix, limites et usage de l'IA générative », en fin de document.
 
 ## Architecture interne et règles métier
 
@@ -390,9 +395,75 @@ Dans une version dispersée, chaque route écrirait ses propres `if race.status 
 
 **Si un nouveau développeur ajoutait une route qui modifie directement l'état**, par exemple `race.status = "FINISHED"`, aucune règle ne l'arrêterait : une course `SCHEDULED` pourrait devenir `FINISHED` sans paris ni gagnant, ou une course annulée pourrait repartir. La base l'accepterait aussi, puisqu'elle ne connaît pas les transitions. Les tests du module resteraient verts, car ils ne testent que le module. Le module ne protège donc que ceux qui l'appellent : la règle d'équipe « l'état ne change qu'à travers `race_lifecycle` » doit être vérifiée en relecture de code (rechercher toutes les affectations `.status =`), et par des tests Bruno sur chaque nouvelle route.
 
+### Commandes métier plutôt que PATCH
+
+*Pourquoi `POST /races/{race_id}/betting-opening` plutôt que `PATCH /races/{race_id}` avec `{"status": "BETTING_OPEN"}` ?*
+
+- **Une intention, pas une valeur.** `PATCH` signifie « modifie librement ces champs ». Ouvrir les paris est une **action** que la course accepte ou refuse selon son état. La sous-ressource nommée d'après l'action rend cette intention explicite dans l'URL.
+- **Une route par transition.** Avec `PATCH`, la route devrait lire l'ancien et le nouvel état, puis deviner quelle transition est demandée, et refuser `{"status": "FINISHED"}` sans gagnant ou `{"status": "SCHEDULED"}` sur une course annulée. Avec une commande, chaque route appelle exactement une fonction du module (`open_betting`, `close_betting`, `finish`, `cancel`).
+- **Un corps propre à chaque commande.** Le résultat a besoin d'un gagnant (`{"winner_horse_id": 2}`), les autres commandes de rien. Un `PATCH` mélangerait `status`, `winner_horse_id` et les autres attributs dans le même corps, avec des combinaisons invalides à refuser.
+- **L'état n'est jamais écrit par le client.** Le client ne choisit pas la valeur de `status` ; il demande une action, et c'est le module qui calcule le nouvel état. C'est aussi pour cela que `POST /races` ignore un `status` envoyé.
+- **Un contrat lisible.** La documentation OpenAPI liste les actions possibles (`betting-opening`, `betting-closing`, `result`, `cancellation`) et leurs erreurs, au lieu d'un seul `PATCH` aux règles cachées. Ces noms préparent aussi les événements de l'itération 2 (« paris ouverts », « course terminée »).
+
+### Séquence : enregistrement du résultat
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client
+    participant API as FastAPI et Pydantic
+    participant Route as record_race_result (routers/races.py)
+    participant Module as race_lifecycle.finish
+    participant DB as PostgreSQL (session SQLAlchemy)
+
+    Client->>API: POST /races/{race_id}/result {"winner_horse_id": 2}
+    alt corps invalide
+        API-->>Client: 422 dans l'enveloppe ApiError
+    end
+    API->>Route: race_id, payload RaceResult
+    Route->>DB: get_race_or_404 : SELECT races WHERE id = race_id
+    alt course inconnue
+        Route-->>Client: 404 Race {race_id} not found
+    end
+    Route->>DB: race.registrations : SELECT race_registrations WHERE race_id = race_id
+    DB-->>Route: participants
+    Route->>Module: finish(status, winner_horse_id, participant_ids)
+    alt transition interdite ou cheval non participant
+        Module-->>API: RaceStateError
+        API-->>Client: 409 dans l'enveloppe (gestionnaire d'exceptions)
+    end
+    Module-->>Route: FINISHED
+    Route->>Route: race.status = FINISHED, race.winner_horse_id = 2
+    Route->>DB: commit_or_409 : UPDATE races, COMMIT
+    Route->>DB: refresh : SELECT races
+    Route-->>Client: 200, RaceDetail dans ApiResponse (participants, cotes, gagnant)
+```
+
+### Bilan critique
+
+**Ce que les routes mélangent encore.** Une commande comme `record_race_result` contient à la fois :
+
+- du **HTTP** : `HTTPException`, codes de statut, schémas `RaceResult` et `RaceDetail`, enveloppe `ApiResponse` ;
+- de l'**orchestration** : charger la course, lire ses participants, appeler le module, enregistrer ;
+- de l'**accès aux données** : `session.get`, `commit_or_409`, `session.refresh`. `commit_or_409` est d'ailleurs défini dans le router des chevaux et importé par celui des courses.
+
+Seules les décisions métier sont sorties de la route, dans `race_lifecycle.py`.
+
+**Ce que cela coûte.**
+
+- **Tester** : le module se teste en millisecondes, mais l'orchestration (charger, appeler, enregistrer) ne se teste qu'à travers HTTP et une vraie base, avec Bruno. Une erreur d'orchestration (oublier d'enregistrer le gagnant, par exemple) n'est détectée qu'en bout de bout.
+- **Faire évoluer** : les quatre commandes répètent le même enchaînement. Ajouter une étape commune (notifier Betting Service, historiser les changements d'état) oblige à modifier chaque route. Changer d'outil d'accès aux données toucherait aussi toutes les routes.
+- **Réutiliser** : une autre entrée que HTTP (un consommateur d'événements, un script d'administration) ne pourrait pas déclencher une commande sans passer par FastAPI.
+
+**Quand séparer davantage.** À la taille actuelle (quelques routes courtes), le module du cycle de vie suffit : ajouter des couches maintenant coûterait plus que cela ne rapporte. Une couche de **services applicatifs** (une fonction `record_result(race_id, winner_horse_id)` sans HTTP) et un **accès aux données isolé** se justifieront quand :
+
+- une même commande sera déclenchée par plusieurs entrées (API, événements, script) ;
+- une commande comportera plusieurs étapes au-delà du changement d'état (publication d'un événement, historique) ;
+- l'orchestration deviendra assez riche pour mériter ses propres tests, sans serveur.
+
 ## Conception de Betting Service
 
-*Analyse et conception uniquement : Betting Service n'est pas développé dans cette itération (complété au TD 4).*
+*Conception demandée par les TD 3 et 4. Un prototype partiel est fourni dans `betting/` (parieurs et enregistrement des paris) ; le paiement des gains reste au stade de la conception.*
 
 ### Frontière entre les deux services
 
@@ -435,7 +506,7 @@ Betting Service ne doit jamais lire directement la base de Racing Service :
 - **Responsabilité et sécurité** : chaque service est seul responsable de ses données et de leur cohérence ; des identifiants d'accès partagés étendraient les droits de Betting Service au-delà de son besoin.
 - **Déploiement indépendant** : chaque service peut changer de version, de base ou de moteur sans coordonner l'autre.
 
-**Référencer une course et un cheval sans clé étrangère.** Un pari stocke `race_id` et `horse_id` comme de simples entiers, des **identifiants externes** attribués par Racing Service, sans contrainte de clé étrangère. Leur validité est vérifiée par un appel à l'API de Racing Service au moment du pari (`GET /races/{race_id}` pour l'état, `GET /races/{race_id}/registrations` pour le participant et sa cote). La cote est **copiée** dans le pari : le règlement ne dépend plus d'une donnée qui appartient à un autre service.
+**Référencer une course et un cheval sans clé étrangère.** Un pari stocke `race_id` et `horse_id` comme de simples entiers, des **identifiants externes** attribués par Racing Service, sans contrainte de clé étrangère. Leur validité est vérifiée par un appel à l'API de Racing Service au moment du pari (une seule lecture, `GET /races/{race_id}`, donne l'état, les participants et leurs cotes). La cote est **copiée** dans le pari : le règlement ne dépend plus d'une donnée qui appartient à un autre service.
 
 ### Modèle du domaine
 
@@ -499,3 +570,149 @@ stateDiagram-v2
 - Il n'existe pas d'état « en attente de débit » : le pari et le débit de la mise sont enregistrés dans **la même transaction** de la base de Betting Service. Un parieur n'est jamais débité sans pari, et inversement.
 - `WON`, `LOST` et `REFUNDED` sont terminaux : un pari n'est réglé ou remboursé **qu'une seule fois**. Le changement d'état et le crédit du solde se font dans la même transaction, et seulement si le pari est encore `PLACED` (par exemple `UPDATE … WHERE status = 'PLACED'`). Un second règlement ne trouve plus de pari `PLACED` et ne crédite rien.
 - Une course annulée après la fermeture des paris rembourse tous ses paris `PLACED`.
+
+
+### Contrat d'API de Betting Service
+
+Même enveloppe que Racing Service (`success`, `data`, `message` ou `error`), montants en chaînes décimales
+à deux chiffres. L'authentification est hors périmètre : l'identifiant du parieur est transmis explicitement.
+La colonne « Prototype » indique ce qui existe déjà dans `betting/`.
+
+| Opération | Méthode et chemin | Exemple de corps ou de réponse (`data`) | Succès | Erreurs | Prototype |
+|---|---|---|---|---|---|
+| Créer un parieur | `POST /bettors` | corps `{"name": "Lucky Luke"}` → `{"id": 1, "name": "Lucky Luke", "balance": "1000.00"}` | 201 | 422 si le nom est vide | oui |
+| Consulter un parieur | `GET /bettors/{bettor_id}` | `{"id": 1, "name": "Lucky Luke", "balance": "990.00"}` | 200 | 404 | oui |
+| Consulter son solde | `GET /bettors/{bettor_id}/balance` | `{"bettor_id": 1, "balance": "990.00"}` | 200 | 404 | non (le solde est dans `GET /bettors/{bettor_id}`) |
+| Enregistrer un pari | `POST /bets` | corps `{"bettor_id": 1, "race_id": 7, "horse_id": 2, "stake": "10.00"}` → `{"id": 3, "bettor_id": 1, "race_id": 7, "horse_id": 2, "stake": "10.00", "odds": "2.55", "status": "PLACED", "payout": null, "placed_at": "…", "settled_at": null}` | 201 | 404 si le parieur ou la course est inconnu ; 409 si la course n'est pas `BETTING_OPEN`, si le cheval ne court pas ou si la mise dépasse le solde ; 422 si la mise n'est pas strictement positive ou a plus de deux décimales ; 503 si Racing Service est injoignable | oui |
+| Consulter un pari | `GET /bets/{bet_id}` | même format que ci-dessus | 200 | 404 | oui |
+| Consulter les paris d'un parieur | `GET /bettors/{bettor_id}/bets` | liste de paris | 200 | 404 si le parieur est inconnu | oui |
+| Payer les gains d'une course | `POST /races/{race_id}/settlement` | → `{"race_id": 7, "race_status": "FINISHED", "won": 1, "lost": 3, "refunded": 0, "credited": "25.50"}` | 200 | 404 si la course est inconnue ; 409 si la course n'est ni `FINISHED` ni `CANCELLED` ; 503 si Racing Service est injoignable | non |
+
+Le paiement des gains règle **tous les paris `PLACED`** de la course : `WON` (gain crédité) ou `LOST` si elle est
+`FINISHED`, `REFUNDED` (mise recréditée) si elle est `CANCELLED`. Un second appel ne trouve plus de pari `PLACED` :
+il répond 200 avec des compteurs à zéro et ne crédite rien.
+
+### Séquence : enregistrement d'un pari
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Parieur
+    participant Bet as Betting Service (place_bet)
+    participant BDB as Base de Betting Service
+    participant Racing as Racing Service
+    participant Rules as bet_rules.ensure_bet_allowed
+
+    Parieur->>Bet: POST /bets {bettor_id, race_id, horse_id, stake}
+    alt mise invalide (Pydantic)
+        Bet-->>Parieur: 422
+    end
+    Bet->>BDB: SELECT bettors WHERE id = bettor_id
+    alt parieur inconnu
+        Bet-->>Parieur: 404 Bettor not found
+    end
+    Bet->>Racing: GET /races/{race_id}
+    alt Racing Service injoignable
+        Bet-->>Parieur: 503 Racing Service unavailable
+    else course inconnue
+        Racing-->>Bet: 404
+        Bet-->>Parieur: 404 Race not found
+    end
+    Racing-->>Bet: 200 status, registrations (horse_id, odds), winner_horse_id
+    Bet->>BDB: SELECT bettors FOR UPDATE (verrou et solde à jour)
+    Bet->>Rules: ensure_bet_allowed(status, horse_id, participants, stake, balance)
+    alt course non BETTING_OPEN, cheval absent ou solde insuffisant
+        Rules-->>Bet: BetRuleError
+        Bet-->>Parieur: 409 dans l'enveloppe
+    end
+    Bet->>BDB: UPDATE bettors SET balance = balance - stake
+    Bet->>BDB: INSERT bets (cote copiée), COMMIT (une seule transaction)
+    Bet-->>Parieur: 201, le pari
+```
+
+**Le format de lecture d'une course suffit-il ?** Pour **enregistrer** un pari, oui : une seule requête donne
+l'état (`BETTING_OPEN`), les participants et leurs cotes. Pour **payer les gains**, aussi : l'état (`FINISHED`
+ou `CANCELLED`) et `winner_horse_id`. Il manque cependant :
+
+- **la date de fermeture des paris** (ou de chaque changement d'état) : sans elle, Betting Service ne peut pas
+  prouver qu'un pari a été enregistré avant la fermeture (voir le risque 2 ci-dessous) ;
+- **une notification** des changements d'état : Betting Service doit interroger Racing Service pour savoir
+  qu'une course est terminée ou annulée ;
+- le **nom des chevaux**, utile seulement pour l'affichage, pas pour les règles.
+
+### Règles et risques
+
+| Règle de Betting Service | Élément qui la protège |
+|---|---|
+| Capital initial de 1 000 crédits | Valeur par défaut du modèle `Bettor.balance` (`INITIAL_BALANCE` du module `bet_rules`) |
+| Pari simple sur le gagnant, à cote fixe | Modèle `Bet` : un seul `horse_id` et une `odds` copiée ; aucun autre type de pari n'existe |
+| Mise strictement positive | Pydantic (`Field(gt=0, decimal_places=2)`, 422), module (`ensure_bet_allowed`) et base (`CHECK stake > 0`) |
+| Mise inférieure ou égale au solde | Module (`ensure_bet_allowed`), verrou `SELECT … FOR UPDATE` sur le parieur, base (`CHECK balance >= 0`) |
+| Le cheval participe et la course est `BETTING_OPEN` | Module (`ensure_bet_allowed`), à partir de `GET /races/{race_id}` ; côté Racing, gel des participants dès `BETTING_OPEN` |
+| Cote conservée avec le pari | Colonne `bets.odds`, copiée au moment du pari |
+| Mise débitée à l'enregistrement, jamais l'un sans l'autre | Débit du solde et insertion du pari dans **la même transaction** |
+| Gain calculé à partir de la mise et de la cote | Module (`compute_payout` : mise × cote, arrondi au centième inférieur, `Decimal`) |
+| L'annulation rembourse les mises | Module (`refund`), appelé par le paiement des gains (conception) |
+| Un pari n'est réglé ou remboursé qu'une seule fois | Module (`WON`, `LOST`, `REFUNDED` terminaux), mise à jour conditionnelle `WHERE status = 'PLACED'` dans la même transaction que le crédit, `UNIQUE (bet_id, kind)` sur les mouvements de crédits (conception) |
+
+| Risque | Conséquence | Parade envisagée |
+|---|---|---|
+| Racing Service indisponible | Impossible de vérifier l'état de la course, les participants et la cote | Refuser le pari (503) plutôt que l'accepter sans vérification, avec un délai d'attente court (5 s dans le prototype) ; le paiement des gains est simplement retenté plus tard, car il est rejouable sans risque |
+| Course fermée pendant l'enregistrement d'un pari | Betting Service lit `BETTING_OPEN`, Racing Service ferme les paris, puis Betting Service enregistre : un pari est accepté après la fermeture | Garder la fenêtre très courte (lecture juste avant l'écriture) ; à terme, comparer `placed_at` à une date de fermeture publiée par Racing Service, ou recevoir l'événement « paris fermés » et refuser les paris ultérieurs |
+| Paiement des gains demandé deux fois | Un parieur crédité deux fois pour le même pari | Seuls les paris `PLACED` sont réglés ; changement d'état et crédit dans la même transaction, avec `UPDATE … WHERE status = 'PLACED'` ; contrainte `UNIQUE (bet_id, kind)` ; un second appel ne règle rien |
+
+**En quoi le gel des participants et des cotes protège les paris.** Dès `BETTING_OPEN`, Racing Service refuse
+toute nouvelle inscription et ne modifie plus les cotes. La cote copiée dans un pari reste donc égale à celle de
+Racing Service jusqu'au résultat, et le gain calculé au règlement est celui que le parieur a vu en pariant.
+Le cheval choisi ne peut pas disparaître de la course, et aucun nouveau partant ne peut changer les chances
+après coup. Sans ce gel, deux parieurs sur le même cheval pourraient avoir des cotes différentes, et un pari
+pourrait porter sur un cheval qui ne court plus.
+
+### Trois façons d'intégrer les deux services
+
+| | Appel direct | Orchestration | Chorégraphie par événements |
+|---|---|---|---|
+| Principe | Betting Service interroge Racing Service par HTTP au moment du pari et du paiement | Un service dédié interroge Racing Service, puis transmet à Betting Service les informations nécessaires | Racing Service publie ce qui se passe (paris ouverts, paris fermés, course terminée, course annulée) ; Betting Service garde une copie locale et réagit, sans appel synchrone |
+| Prise de paris si Racing Service est arrêté | **Impossible** : chaque pari échoue (503) | **Impossible** aussi, sauf si l'orchestrateur garde une copie des courses | **Possible** pour les courses dont Betting Service a déjà reçu l'ouverture ; les événements en attente sont traités au redémarrage de Racing Service |
+| Qui connaît l'enchaînement des étapes | Betting Service (le code de `place_bet`) | L'orchestrateur, seul | Personne en particulier : chaque service connaît ses propres réactions, l'enchaînement global découle des événements |
+| Avantages | Simple, toujours à jour, déjà en place dans le prototype | Logique d'enchaînement centralisée et visible, services plus simples | Services découplés dans le temps, Betting Service autonome, ajout facile d'autres réactions |
+| Inconvénients | Couplage fort : la disponibilité de Betting dépend de celle de Racing | Un composant de plus, qui devient un point central de défaillance | Données éventuellement en retard, messagerie à exploiter, enchaînement plus difficile à suivre et à tester |
+
+Le prototype utilise l'**appel direct**. L'itération 2 approfondira la **chorégraphie par événements**.
+
+## Choix, limites et usage de l'IA générative
+
+### Choix
+
+- **Commandes métier** (`POST` sur une sous-ressource nommée d'après l'action) plutôt que `PATCH` libre de l'état.
+- **Un module pur par service** pour les règles (`race_lifecycle.py`, `bet_rules.py`), sans FastAPI, Pydantic ni SQLAlchemy, testé avec pytest.
+- **Règles critiques garanties aussi par la base** (`UNIQUE`, `CHECK`, clés étrangères), en dernière ligne de défense.
+- **`Decimal` partout pour les cotes et les crédits**, jamais de `float` ; gain arrondi au centième inférieur.
+- **Une base par service** ; Betting Service ne connaît Racing Service que par son API.
+- **Identifiants toujours lus dans les réponses** dans Bruno, pour une collection rejouable.
+
+### Fonctionnalités réalisées
+
+- Racing Service : chevaux (CRUD), hippodromes (lecture), courses (création, lecture, lecture enrichie), inscriptions, cycle de vie complet (ouverture et fermeture des paris, résultat, annulation), gagnant persisté.
+- Tests : 9 cas du cycle de vie avec pytest, collections Bruno `racing` et `betting` rejouables.
+- Betting Service (prototype) : parieurs, enregistrement et consultation des paris, règles des paris testées avec pytest.
+
+### Fonctionnalités manquantes
+
+- Betting Service : consultation du solde par une route dédiée, paiement des gains et remboursement (écrits et testés dans `bet_rules.py`, pas encore exposés), mouvements de crédits (`CreditMovement`).
+- Aucune notification de Racing Service vers Betting Service (itération 2).
+
+### Limites connues
+
+- La base n'a pas de `CHECK` sur les valeurs de `status` : un état invalide écrit directement en SQL ne serait pas refusé.
+- `create_all` ne fait pas évoluer le schéma : tout changement de table impose `docker compose down -v` (pas d'outil de migration).
+- Un pari peut être accepté dans le court intervalle entre la lecture de la course et la fermeture des paris (voir « Règles et risques »).
+- Les routes mélangent encore HTTP, orchestration et accès aux données (voir « Bilan critique »).
+
+### Usage de l'IA générative
+
+*À compléter et valider par le groupe : la déclaration doit refléter fidèlement les usages significatifs.*
+
+| Outil | Usage | Ce que le groupe a vérifié ou modifié |
+|---|---|---|
+| *(nom de l'outil)* | *(par exemple : configuration de l'environnement, écriture ou relecture de code, requêtes Bruno, rédaction de parties de la synthèse, diagrammes)* | *(relecture, tests lancés, reformulation…)* |
