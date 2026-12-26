@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 
-# Convention : crédits à deux décimales, jamais de float
+# Convention : crédits à deux décimales
 CENT = Decimal("0.01")
 INITIAL_BALANCE = Decimal("1000.00")
 

@@ -91,7 +91,7 @@ def open_race_betting(
     race.status = open_betting(race.status)
     commit_or_409(session)
     session.refresh(race)
-    updated_race = RaceDetail.model_validate(race)  # même format que GET
+    updated_race = RaceDetail.model_validate(race)
     return ApiResponse(data=updated_race, message=f"Betting opened for race #{race_id}")
 
 
@@ -112,7 +112,7 @@ def record_race_result(
     race_id: int, payload: RaceResult, session: Session = Depends(get_session)
 ) -> ApiResponse[RaceDetail]:
     race = get_race_or_404(session, race_id)
-    # Participants lus par la relation race.registrations, sans requête écrite
+    # Participants lus par la relation race.registrations via relationship()
     participant_ids = [registration.horse_id for registration in race.registrations]
     race.status = finish(race.status, payload.winner_horse_id, participant_ids)
     race.winner_horse_id = payload.winner_horse_id  # seulement si le module accepte

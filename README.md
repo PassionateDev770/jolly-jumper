@@ -716,3 +716,98 @@ Le prototype utilise l'**appel direct**. L'itération 2 approfondira la **choré
 | Outil | Usage | Ce que le groupe a vérifié ou modifié |
 |---|---|---|
 | *(nom de l'outil)* | *(par exemple : configuration de l'environnement, écriture ou relecture de code, requêtes Bruno, rédaction de parties de la synthèse, diagrammes)* | *(relecture, tests lancés, reformulation…)* |
+
+## Questions des TD 1 à 4
+
+Récapitulatif de toutes les questions posées dans les sujets, avec l'endroit du README où chacune est traitée.
+« À rédiger » signale une réponse que le groupe doit encore écrire.
+
+### TD 1 — Tutoriel : lancer Racing Service
+
+**Questions du tutoriel**
+
+1. Étape 2 : « Update horse with wrong age (422) » s'exécute après la suppression du cheval. Pourquoi obtient-on quand même 422 et pas 404 ? (Indice : à quel moment FastAPI valide-t-il le corps de la requête ?) — *À rédiger.*
+2. Étape 2 : la collection finit par supprimer le cheval créé. Pourquoi est-ce important pour pouvoir la relancer plusieurs fois ? — *À rédiger.*
+3. Étape 5 (bonus Compose Watch) : pourquoi utilise-t-on `sync` pour `app/` mais `rebuild` pour `uv.lock` ? — *À rédiger.*
+4. Pour préparer la suite : dans `routers/horses.py`, une même fonction mélange du HTTP (codes, exceptions) et du SQL. Que faudrait-il changer pour tester une règle métier sans FastAPI ni PostgreSQL ? — *À rédiger (prolongée par « Architecture interne et règles métier »).*
+
+**Synthèse : section « Contexte, périmètre et contrat d'interface »**
+
+5. Présentez Jolly Jumper et le rôle de Racing Service. — En-tête du README ; *à développer dans la synthèse.*
+6. Documentez le contrat d'interface dans un tableau : méthode, chemin, corps de requête, code de succès, erreurs possibles et message. — Section « Routes ».
+7. Indiquez pour chaque opération si elle est **sûre** (elle ne modifie rien) et si elle est **idempotente** (la répéter produit le même effet), avec une justification. — *À rédiger.*
+8. Expliquez la différence entre `PATCH` et `PUT`. — *À rédiger.*
+
+**Critère de réussite (à savoir expliquer à l'oral)**
+
+9. Quelle est la différence entre un schéma Pydantic et un modèle SQLAlchemy ? Pourquoi une contrainte est-elle déclarée dans la base de données alors que Pydantic valide déjà les données ?
+
+### TD 2 — Courses et relations entre entités
+
+**Questions des étapes**
+
+1. Étape 4 : on pourrait vérifier en Python, avant l'insertion, que le cheval n'est pas déjà inscrit. Pourquoi la contrainte d'unicité de la base de données reste-t-elle indispensable si deux requêtes identiques arrivent au même instant ? — *À rédiger.*
+2. Étape 5 : la base de données pourrait aussi supprimer automatiquement les inscriptions du cheval (suppression en cascade). Pourquoi est-ce une mauvaise idée pour une course déjà programmée ? — *À rédiger.*
+3. Étape 2 : le statut initial peut être fixé dans le modèle SQLAlchemy (valeur par défaut de la colonne) ou dans la route : choisissez et justifiez. — *À rédiger.*
+
+**Synthèse : section « Modèle de données »**
+
+4. Modèle conceptuel : entités Hippodrome, Cheval, Course et Inscription, leurs attributs, identifiants et cardinalités. — Section « Modèle conceptuel ».
+5. Modèle relationnel : colonnes, types, clés primaires et étrangères, contraintes d'unicité et de vérification. — Section « Modèle relationnel ».
+6. Justifications, en quelques lignes chacune (section « Justifications », *à rédiger*) :
+   - pourquoi la clé étrangère entre hippodrome et course est placée dans la table `races`, et non dans `racecourses` ;
+   - en quoi l'association plusieurs-à-plusieurs entre cheval et course se décompose en deux associations un-à-plusieurs ;
+   - pourquoi la cote appartient à l'inscription, et non au cheval ou à la course ;
+   - pourquoi l'inscription est une entité à part entière, et non une simple table d'association ;
+   - pourquoi chaque règle est protégée à la fois par Pydantic et par la base de données ;
+   - pourquoi la cote est un `Decimal` et jamais un `float` ;
+   - pourquoi un cheval inscrit ne peut pas être supprimé.
+7. Limites : ce que le modèle ne gère pas encore. — Section « Limites connues ».
+
+### TD 3 — Règles métier et cycle de vie des courses
+
+**Étape 1 : analyser le code existant** (section « Analyse du code (étape 1) », réponses *à rédiger*)
+
+1. Quelles règles métier sont exprimées dans la fonction d'inscription, et lesquelles ne le sont que par une contrainte de la base de données ?
+2. Que faudrait-il démarrer pour tester la règle « un cheval n'est inscrit qu'une fois à une course » ?
+3. Si plusieurs routes devaient vérifier l'état d'une course, que se passerait-il en cas de changement de règle ?
+
+**Synthèse : Racing Service**
+
+4. Les réponses de l'étape 1, avec le code annoté. — Section « Analyse du code (étape 1) ».
+5. Règles métier : diagramme d'états de la course, puis tableau associant à chaque règle l'endroit où elle est garantie et le test qui la vérifie. Pourquoi certaines règles sont-elles garanties à plusieurs endroits ? — Sections « Cycle de vie d'une course » et « Où chaque règle est garantie ».
+6. Règles centralisées ou dispersées : comparez le module à une version où chaque route vérifierait elle-même l'état. Que se passerait-il si un nouveau développeur ajoutait une route qui modifie directement l'état ? — Section « Règles centralisées ou dispersées ».
+
+**Synthèse : conception de Betting Service (frontière et domaine)**
+
+7. Proposez une convention pour la précision des crédits et la règle d'arrondi des gains, justifiez-la, sans jamais utiliser de `float`. — Section « Conception de Betting Service ».
+8. Frontière entre les deux services : attribuez chaque donnée (chevaux, hippodromes, courses, participants, cotes, résultats, parieurs, soldes, paris) à un seul service propriétaire ; carte des contextes (qui dépend de qui, pour quelles informations ?). — Section « Frontière entre les deux services ».
+9. Autonomie des données : pourquoi Betting Service ne devrait-il jamais lire directement la base de Racing Service ? Comment un pari référence-t-il une course et un cheval sans clé étrangère vers une autre base ? — Section « Autonomie des données ».
+10. Modèle du domaine : entités du contexte des paris, leurs noms dans le code, attributs et associations, puis diagramme d'états d'un pari. — Sections « Modèle du domaine » et « Cycle de vie d'un pari ».
+
+**Critère de réussite (à savoir expliquer à l'oral)**
+
+11. Où est décidée une transition, et pourquoi l'inscription est-elle refusée dès l'ouverture des paris ?
+
+### TD 4 — Commandes métier et lecture d'une course
+
+**Synthèse : Racing Service**
+
+1. Commandes métier : pourquoi `POST /races/{race_id}/betting-opening` plutôt que `PATCH /races/{race_id}` avec `{"status": "BETTING_OPEN"}` ? — Section « Commandes métier plutôt que PATCH ».
+2. Diagramme de séquence de l'enregistrement du résultat, de la requête HTTP à la base, puis retour. — Section « Séquence : enregistrement du résultat ».
+3. Bilan critique : ce que les routes mélangent encore (HTTP, orchestration, accès aux données), ce que cela coûte pour tester ou faire évoluer Racing Service, et à partir de quand une séparation plus nette du code se justifierait. — Section « Bilan critique ».
+
+**Synthèse : conception de Betting Service (contrat et échanges)**
+
+4. Contrat d'API : création et consultation d'un parieur, consultation de son solde, enregistrement d'un pari, consultation des paris d'un parieur, paiement des gains. Pour chaque opération : méthode, chemin, exemple de JSON, codes de succès et d'erreur. — Section « Contrat d'API de Betting Service ».
+5. Diagramme de séquence de l'enregistrement d'un pari, avec l'échange entre Betting Service et Racing Service. Le format de lecture d'une course fournit-il tout ce dont Betting Service a besoin ? Sinon, qu'est-ce qui manque ? — Section « Séquence : enregistrement d'un pari ».
+6. Règles et risques, dans un seul tableau : pour chaque règle, l'élément qui la protège ; puis trois risques (Racing Service indisponible, course fermée pendant l'enregistrement d'un pari, paiement des gains demandé deux fois), avec conséquence et parade. En quoi le gel des participants et des cotes dès `BETTING_OPEN` protège-t-il les paris ? — Section « Règles et risques ».
+7. Trois façons d'intégrer les deux services (appel direct, orchestration, chorégraphie par événements). Pour chacune : que se passe-t-il pour la prise de paris si Racing Service est arrêté ? Quel composant connaît l'enchaînement des étapes ? — Section « Trois façons d'intégrer les deux services ».
+
+**Finalisation**
+
+8. Relire l'ensemble, compléter la section « Choix, limites et usage de l'IA générative » et vérifier que chaque diagramme est cohérent avec le code rendu. — Section « Choix, limites et usage de l'IA générative » ; déclaration de l'IA *à compléter*.
+
+**Critère de réussite (à savoir expliquer à l'oral)**
+
+9. Chaque membre du groupe sait expliquer une règle métier, l'endroit où elle est garantie et le test qui la vérifie.
